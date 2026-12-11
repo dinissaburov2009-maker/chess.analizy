@@ -707,7 +707,7 @@ $('back').onclick=()=>{JOB++;stopPlay();if(W){W.terminate();W=null}unlock();lvKi
 async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
 function unlock(){try{wl&&wl.release()}catch(e){}wl=null}
 $('go').onclick=()=>{
-  const txt=(pickSrc()||'').replace(/\r/g,'').trim(),c=new Chess();
+  const txt=(pickSrc()||'').replace(/\r/g,'').trim().replace(/^((?:\[[^\n]*\][ \t]*\n)+)(?!\[|\n)/,'$1\n'),c=new Chess();
   if(!txt)return msg('Выберите партию из списка или вставьте PGN.');if(!c.load_pgn(txt,{sloppy:true}))return msg('Не удалось прочитать PGN. Проверьте текст партии.');
   const mv=c.history({verbose:true});if(!mv.length)return msg('В партии нет ходов.');
   const hd=c.header(),p=new Chess(hd.FEN||undefined),fen=[p.fen()];
