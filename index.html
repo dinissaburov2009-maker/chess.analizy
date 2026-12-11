@@ -184,6 +184,11 @@ details.set summary::after{content:"+";float:right;color:var(--m)}details.set[op
     <div class="pl" id="pBot"></div>
     <div id="ctl"><button id="b0" aria-label="В начало"><svg viewBox="0 0 24 24"><path d="M7 6v12"/><path d="M18 6l-8 6 8 6"/></svg></button><button id="b1" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><button id="bn" aria-label="Вперёд"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><button id="b2" aria-label="В конец"><svg viewBox="0 0 24 24"><path d="M17 6v12"/><path d="M6 6l8 6-8 6"/></svg></button></div>
     <div id="ctl2"><button id="bp">Авто</button><button id="be">К ошибке</button><button id="bh">Подсказка</button><button id="bf">Развернуть</button></div>
+    <div id="popt" hidden style="display:grid;gap:6px;margin:6px 0">
+      <select id="pelo"><option value="0">Ходы: сильнейшие</option><option value="600">Уровень ~600</option><option value="800">Уровень ~800</option><option value="1000">Уровень ~1000</option><option value="1200">Уровень ~1200</option><option value="1500">Уровень ~1500</option><option value="1800">Уровень ~1800</option></select>
+      <select id="pside"><option value="">Подсказки: обеим сторонам</option><option value="w">Только белым</option><option value="b">Только чёрным</option></select>
+      <select id="popn"></select>
+    </div>
     <div id="ctl3" hidden><button id="pu">Отменить ход</button><button id="pn">Новая</button><button id="pa">Разобрать</button><button id="pc">PGN</button></div>
   </div>
   <div class="right">
@@ -776,7 +781,7 @@ function seg(id){const sl=$(id),b=document.createElement('div');b.className='sgs
 let PS={sel:null,legal:[],promo:null};
 const LV={w:null,sp:null,seq:0,gen:0,init:null,t:0};
 function setMode(play){
-  $('ctl3').hidden=!play;$('be').hidden=play;$('bp').hidden=play;
+  $('ctl3').hidden=!play;$('popt').hidden=!play;$('popt').style.display=play?'grid':'none';$('be').hidden=play;$('bp').hidden=play;
   $('pbw').style.display=play?'none':'';$('stp').hidden=play;$('gr').parentNode.hidden=play;
   $('back').textContent=play?'На главную':'Другая партия';$('bh').textContent=play?'Движок':'Подсказка';
   if(play){$('sum').hidden=true;$('exp').hidden=true;$('xp').hidden=true}
@@ -801,7 +806,7 @@ async function lvGo(fen){
   const id=++LV.seq;clearTimeout(LV.t);LV.t=0;
   if(new Chess(fen).game_over()){if(LV.w){LV.w.onmessage=null;LV.w.postMessage('stop')}if(G&&G.play)G.R[G.i]=null;pdraw(false);return}
   if(!await lvEnsure()||id!==LV.seq||!LV.w)return;
-  const w=LV.w,tw=fen.split(' ')[1]=='w'?1:-1,lines=[],need=Math.min(3,new Chess(fen).moves().length);let early=false;
+  const w=LV.w,tw=fen.split(' ')[1]=='w'?1:-1,lines=[],elo=+$('pelo').value,need=elo?99:Math.min(3,new Chess(fen).moves().length);let early=false;
   w.onmessage=null;w.postMessage('stop');await cmd(w,'isready','readyok');
   if(id!==LV.seq)return;
   w.onmessage=e=>{if(id!==LV.seq)return;const l=String(e.data);
@@ -811,14 +816,15 @@ async function lvGo(fen){
     if(!m)return;const pv=l.match(/ pv (.+)$/)[1].trim().split(/\s+/);
     lines[mp-1]={sc:tw*(m[1]=='cp'?+m[2]:Math.sign(+m[2])*(30000-2*Math.abs(+m[2]))),pv,d};
     if(!early&&d>=14&&mp==need){early=true;lvShow(id,fen,lines)}};
-  w.postMessage('position fen '+fen);w.postMessage('go movetime 5000');
+  w.postMessage('setoption name MultiPV value '+(elo?8:3));
+  w.postMessage('position fen '+fen);w.postMessage(elo?'go depth '+Math.max(5,Math.round(elo/130))+' movetime 5000':'go movetime 5000');
 }
 function lvShow(id,fen,lines){
   if(id!==LV.seq||!G||!G.play||G.fen[G.i]!==fen)return;
   const l=lines.filter(Boolean);if(!l.length)return;
-  G.R[G.i]={sc:l[0].sc,l:l};$('st').textContent=(LV.sp?LV.sp.name:'Stockfish')+' · глубина '+l[0].d;pdraw(false);
+  G.R[G.i]={sc:l[0].sc,l:pick(fen,l)};$('st').textContent=(LV.sp?LV.sp.name:'Stockfish')+' · глубина '+l[0].d;pdraw(false);
 }
-function lvSync(){if(!G||!G.play)return;if(hint)lvGo(G.fen[G.i]);else lvStop()}
+function lvSync(){if(!G||!G.play)return;if(hint&&sideOk())lvGo(G.fen[G.i]);else lvStop()}
 
 function startPlay(){
   JOB++;stopPlay();if(W){W.terminate();W=null}unlock();lvKill();
@@ -841,6 +847,21 @@ function est(i,u){
   else if(i>=10){t*=1.3;if((m.color=='w'?m.to[1]<m.from[1]:m.to[1]>m.from[1]))t*=1.25}
   return '≈'+Math.max(2,Math.round(t))+' с';
 }
+const OPN=[['Итальянская','w','e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O'],['Испанская','w','e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1'],['Ферзевый гамбит','w','d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3'],['Лондонская','w','d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2'],['Сицилианская','b','e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6'],['Французская','b','e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7'],['Каро-Канн','b','e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6'],['Староиндийская','b','d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O']];
+const sideOk=()=>!$('pside').value||new Chess(G.fen[G.i]).turn()==$('pside').value;
+function opMove(){ // следующий ход выбранного дебюта, пока партия идёт по линии
+  const o=OPN[$('popn').value];if(!o||$('popn').value==='')return null;
+  const line=o[2].split(' '),ch=new Chess(G.fen[G.i]);
+  if(ch.turn()!=o[1]||G.i>=line.length||G.mv.slice(0,G.i).some((m,k)=>m.san.replace(/[+#]/,'')!=line[k]))return null;
+  return ch.move(line[G.i]);
+}
+function pick(fen,l){ // два хода «как у игрока такого уровня»
+  const e=+$('pelo').value;if(!e)return l.slice(0,3);
+  const tw=fen.split(' ')[1]=='w'?1:-1,best=l[0].sc*tw,max=Math.max(60,(2200-e)/4),k=Math.max(0,(2000-e)/1400);
+  return l.map(x=>{const u=x.pv[0],m=new Chess(fen).move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'}),loss=best-x.sc*tw;
+    const bonus=m?(m.captured?100:0)+(/\+/.test(m.san)?70:0)+('nb'.includes(m.piece)&&/[18]/.test(m.from)?40:0):0;
+    return{x,loss,v:bonus*k-loss}}).filter(a=>a.loss<=max).sort((a,b)=>b.v-a.v).slice(0,2).map(a=>a.x);
+}
 function pdraw(anim){
   const {i,fen,mv,R}=G,ch=new Chess(fen[i]),r=R[i],f=G.fl;
   sync(fen[i],anim);
@@ -850,7 +871,8 @@ function pdraw(anim){
   if(ch.in_check()){const bd=ch.board();for(let y=0;y<8;y++)for(let x=0;x<8;x++){const p=bd[y][x];if(p&&p.type=='k'&&p.color==ch.turn())h+=sqh('abcdefgh'[x]+(8-y),'#ca343199')}}
   if(PS.sel){h+=sqh(PS.sel,'#f7c63199');
     for(const t of PS.legal){const [x,y]=xy(t.to);h+=`<div style="position:absolute;left:${x*12.5}%;top:${y*12.5}%;width:12.5%;height:12.5%;display:grid;place-items:center;pointer-events:none"><i style="display:block;border-radius:50%;${t.captured?'width:84%;height:84%;border:.7cqw solid #0000003a':'width:30%;height:30%;background:#0000003a'}"></i></div>`}}
-  if(hint&&r&&r.l.length)[2,1,0].forEach(k=>{if(r.l[k])ar+=arrow(r.l[k].pv[0],['#81b64c','#5c8bb0','#c9a24b'][k])});
+  if(hint&&sideOk()&&r&&r.l.length)[2,1,0].forEach(k=>{if(r.l[k])ar+=arrow(r.l[k].pv[0],['#81b64c','#5c8bb0','#c9a24b'][k])});
+  const om=sideOk()?opMove():null;if(om)ar+=arrow(om.from+om.to,'#b36ae2');
   $('hl').innerHTML=h;$('bdg').innerHTML='';$('arr').innerHTML=ar;
   $('barW').style.height=(r?wp(r.sc)*100:50)+'%';$('bar').classList.toggle('fl',f);
   $('barT').textContent=r?fmt(r.sc).replace('+',''):'';$('barT').style.color=r&&wp(r.sc)>.5?'#666':'#ddd';
@@ -868,6 +890,8 @@ function pdraw(anim){
   $('card').innerHTML=`<div><div class="ct">${t}</div><div class="cs">${s}</div></div>`;
   $('lines').innerHTML=hint?(r&&r.l.length?r.l.map(x=>`<div><b>${fmt(x.sc)}</b><span><small>${est(i,x.pv[0])}</small> ${pvSan(fen[i],x.pv)}</span></div>`).join(''):(ch.game_over()?'':'<span style="color:var(--m)">Движок думает…</span>')):'<span style="color:var(--m)">Нажми «Движок», чтобы видеть лучшие ходы и оценку</span>';
   document.querySelectorAll('#mv span').forEach(x=>x.classList.toggle('on',+x.dataset.i===i));
+  if(hint&&!sideOk())$('lines').innerHTML='<span style="color:var(--m)">Ход соперника — подсказки скрыты</span>';
+  if(om)$('lines').insertAdjacentHTML('afterbegin','<div><b style="color:#b36ae2">Дебют</b><span>'+om.san+'</span></div>');
   const on=document.querySelector('#mv span.on');if(on){const bx=$('mv');bx.scrollTop=on.offsetTop-bx.clientHeight/2}
 }
 function doMove(from,to,promo){
@@ -911,6 +935,8 @@ $('pc').onclick=async()=>{if(!G||!G.play)return;const t=playPgn();
 seg('dep');seg('eng');
 renderStat();
 $('full').checked=localStorage.getItem('ca_full')=='1';$('full').onchange=e=>localStorage.setItem('ca_full',e.target.checked?'1':'0');
+$('popn').innerHTML='<option value="">Дебют: не выбран</option>'+OPN.map((o,i)=>'<option value="'+i+'">'+o[0]+(o[1]=='w'?' (за белых)':' (за чёрных)')+'</option>').join('');
+$('pelo').onchange=$('pside').onchange=$('popn').onchange=()=>{if(!G||!G.play)return;G.R=[];lvStop();pdraw(false);lvSync()};
 </script>
 </body>
 </html>
