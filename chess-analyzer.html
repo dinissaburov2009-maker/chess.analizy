@@ -83,6 +83,7 @@ label.btn{display:block}
 #mv span i{width:14px;height:14px;border-radius:50%;font-size:7px;font-weight:900;display:grid;place-items:center;font-style:normal;color:#fff}
 .ph{display:grid;grid-template-columns:1fr 44px 44px;padding:3px 0}.ph span:nth-child(n+2){text-align:center;font-weight:700}
 .km{display:flex;gap:8px;align-items:center;padding:5px 0;cursor:pointer}.km i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:900;font-style:normal;color:#fff}.km small{margin-left:auto;color:var(--m)}
+.xr{display:grid;grid-template-columns:54px 70px 1fr;gap:6px;align-items:center;padding:3px 0}.xb{display:flex;height:12px;border-radius:3px;overflow:hidden}.xb i{display:block}
 #exp select{margin:6px 0}#xs{color:var(--g);min-height:16px;font-size:12px}
 .right{display:flex;flex-direction:column;gap:8px}
 @media(min-width:900px){#rev .wrap{flex-direction:row;align-items:flex-start;gap:18px;padding:8px 16px}
@@ -110,6 +111,8 @@ label.btn{display:block}
   <div id="msg"></div>
   <button class="btn big" id="go">Анализировать партию</button>
   <small>Сначала спрашиваем готовые оценки в облаке Lichess, остальное считает Stockfish на телефоне.</small>
+  <input type="text" id="tok" placeholder="Токен Lichess (необязательно) — статистика дебютов по базе" autocapitalize="off">
+  <div class="card" id="stat" hidden></div>
 </section>
 
 <section id="rev" hidden>
@@ -125,10 +128,11 @@ label.btn{display:block}
   <div class="right">
     <div class="card" id="card"></div>
     <div class="card" id="lines"></div>
-    <div class="card"><div id="st"></div><div id="pbw"><div id="pb"></div></div></div>
+    <div class="card"><div id="st"></div><div id="pbw"><div id="pb"></div></div><button class="btn" id="stp" style="margin-top:8px;width:100%">⏹ Остановить разбор и показать итог</button></div>
     <div class="card"><svg id="gr" viewBox="0 0 300 64" preserveAspectRatio="none"></svg></div>
     <div class="card" id="sum" hidden></div>
     <div class="card" id="exp" hidden><b>Экспорт партии</b><select id="xf"><option value="chesscom">PGN · как Chess.com (оценки, часы, комментарии)</option><option value="lichess">PGN · как Lichess (%eval, %clk, NAG, варианты)</option><option value="full">PGN · максимум (всё + лучшие линии)</option><option value="lines">PGN · топ-линии движка на каждом ходу</option><option value="eval">PGN · только %eval (ChessBase, SCID, Arena)</option><option value="nag">PGN · только символы !! ! ?! ? ??</option><option value="clean">PGN · чистый, с заголовками и дебютом</option><option value="json">JSON · все данные хода</option><option value="csv">CSV · таблица ходов</option><option value="fen">FEN · список позиций</option></select><div class="row"><button class="btn" id="xc">📋 Копировать</button><button class="btn" id="xd">⬇ Скачать</button></div><div id="xs"></div></div>
+    <div class="card" id="xp" hidden></div>
     <div class="card"><div id="mv"></div></div>
     <button class="btn" id="back">← Другая партия</button>
   </div>
@@ -182,14 +186,14 @@ async function loadUser(src,u){
     if(src=='cc'){const ar=(await(await fetch('https://api.chess.com/pub/player/'+encodeURIComponent(u.toLowerCase())+'/games/archives')).json()).archives;
       let g=[];for(let k=ar.length-1;k>=0&&g.length<30;k--)g=g.concat(((await(await fetch(ar[k])).json()).games||[]).reverse());
       a=g.filter(x=>x.pgn).slice(0,30).map(x=>({pgn:x.pgn,l:lab(x.pgn)}))}
-    else{const r=await fetch('https://lichess.org/api/games/user/'+encodeURIComponent(u)+'?max=30&tags=true&clocks=false&evals=false&opening=true');if(!r.ok)throw 0;a=splitPgn(await r.text())}
+    else{const r=await fetch('https://lichess.org/api/games/user/'+encodeURIComponent(u)+'?max=30&tags=true&clocks=true&evals=false&opening=true');if(!r.ok)throw 0;a=splitPgn(await r.text())}
     if(!a.length)throw 0;setGames(a);msg('Найдено партий: '+a.length)}
   catch(e){msg('Не удалось загрузить партии. Проверь ник и интернет.')}
 }
 $('cc').onclick=()=>loadUser($('src').value,$('usr').value.trim());
 document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{$('src').value=b.dataset.s;$('usr').value=b.dataset.u;loadUser(b.dataset.s,b.dataset.u)});
 $('lk').onclick=async()=>{const m=$('lnk').value.match(/lichess\.org\/(?:game\/export\/)?([A-Za-z0-9]{8})/);if(!m)return msg('Нужна ссылка вида lichess.org/AbCdEfGh');msg('Загружаю партию…');
-  try{const r=await fetch('https://lichess.org/game/export/'+m[1]+'?clocks=false&evals=false');if(!r.ok)throw 0;const t=(await r.text()).trim();setGames([{pgn:t,l:lab(t)}]);msg('Партия загружена')}catch(e){msg('Не удалось загрузить партию Lichess.')}};
+  try{const r=await fetch('https://lichess.org/game/export/'+m[1]+'?clocks=true&evals=false');if(!r.ok)throw 0;const t=(await r.text()).trim();setGames([{pgn:t,l:lab(t)}]);msg('Партия загружена')}catch(e){msg('Не удалось загрузить партию Lichess.')}};
 
 /* ---------- дебютная книга (Lichess chess-openings, CC0) ---------- */
 const BK={pre:new Set(),nm:new Map(),en:new Map(),epd:new Map(),ok:false};
@@ -270,6 +274,20 @@ async function tb(fen){
     return d.moves.slice(0,2).map(m=>{const x=F[m.category]||'draw',mt=30000-2*Math.ceil((Math.abs(m.dtm||0)+1)/2);
       const v=x=='win'?(m.dtm==null?3000:mt):x=='loss'?(m.dtm==null?-3000:-mt):0;return{sc:tw*v,pv:[normU(m.uci,fen)],d:99}});
   }catch(e){return null}finally{clearTimeout(t)}
+}
+/* Chess-API.com: запасной источник оценок (Stockfish на их сервере, глубина до 18) */
+async function capi(fen){
+  if(navigator.onLine===false)return null;
+  for(let t=0;t<2;t++){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),12000);
+    try{const r=await fetch('https://chess-api.com/v1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fen,depth:16,variants:1}),signal:ac.signal});
+      if(r.status==429){await new Promise(z=>setTimeout(z,1500));continue}if(!r.ok)return null;
+      const d=await r.json(),x=Array.isArray(d)?d[0]:d;if(!x||!x.move)return null;
+      const mt=x.mate!=null&&+x.mate!==0?+x.mate:0,cp=x.centipawns!=null&&x.centipawns!==''?+x.centipawns:Math.round(+x.eval*100);
+      if(!mt&&!isFinite(cp))return null;
+      const pv=(Array.isArray(x.continuationArr)&&x.continuationArr.length?x.continuationArr:[x.move]).map((u,i)=>i?u:normU(u,fen));
+      return[{sc:mt?Math.sign(mt)*(30000-2*Math.abs(mt)):cp,pv,d:x.depth||16}];
+    }catch(e){}finally{clearTimeout(to)}}
+  return null;
 }
 /* готовые оценки Lichess (cp и mate — с точки зрения белых) */
 async function cloud(fen,dep){
@@ -362,12 +380,12 @@ function draw(anim){
     else{const k=CL[a.c];let s=r?'Оценка: '+fmt(r.sc):'';
       if(!['brilliant','great','best','book'].includes(a.c)&&a.best)s='Лучше было: <b>'+san1(fen[i-1],a.best)+'</b> · '+s;
       if(G.opn[i-1])s=esc(G.opn[i-1])+(G.bk[i-1]?'':' · ')+(G.bk[i-1]?'':s);
-      c=`<div class="ci" style="background:${k[1]}">${k[0]}</div><div><div class="ct" style="color:${k[1]}">${m.san} — ${k[2]}</div><div class="cs">${s}${i==n&&hd.Result?' · '+esc(hd.Result):''}</div><div class="cs" style="color:#cfcdc8;margin-top:3px">${coach(i-1)}</div></div>`}}
+      c=`<div class="ci" style="background:${k[1]}">${k[0]}</div><div><div class="ct" style="color:${k[1]}">${m.san} — ${k[2]}</div><div class="cs">${s}${i==n&&hd.Result?' · '+esc(hd.Result):''}</div><div class="cs" style="color:#cfcdc8;margin-top:3px">${sf(coach,i-1)}</div></div>`}}
   $('card').innerHTML=c;
   $('lines').innerHTML=r&&r.l.length?r.l.map(x=>`<div><b>${fmt(x.sc)}</b><span>${pvSan(fen[i],x.pv)}</span></div>`).join(''):'<span style="color:var(--m)">Линии движка появятся после анализа позиции</span>';
   document.querySelectorAll('#mv span').forEach(s=>s.classList.toggle('on',+s.dataset.i===i));
   const on=document.querySelector('#mv span.on');if(on){const bx=$('mv');bx.scrollTop=on.offsetTop-bx.clientHeight/2}
-  graph();
+  graph();xplr();
 }
 function moves(){let h='';G.mv.forEach((m,j)=>{const a=G.A[j];if(j%2==0)h+=`<em>${j/2+1}.</em>`;
   h+=`<span data-i="${j+1}">${a?`<i style="background:${CL[a.c][1]}">${CL[a.c][0]}</i>`:''}${m.san}</span>`});$('mv').innerHTML=h}
@@ -376,10 +394,10 @@ function graph(){const n=G.mv.length,Wd=300,H=64,last=G.R.length-1;if(last<0){$(
   let dots='';G.A.forEach((a,k)=>{if(a&&['brilliant','great','blunder','mistake','miss'].includes(a.c))dots+=`<circle cx="${((k+1)/n*Wd).toFixed(1)}" cy="${(H-wp(G.R[k+1].sc)*H).toFixed(1)}" r="2.6" fill="${CL[a.c][1]}"/>`});
   $('gr').innerHTML=`<rect width="${Wd}" height="${H}" fill="#403d39"/><path d="M0,${H}L${pts.join('L')}L${(last/n*Wd).toFixed(1)},${H}Z" fill="#fff"/><line x1="0" x2="${Wd}" y1="${H/2}" y2="${H/2}" stroke="#888" stroke-width=".5"/>${dots}<line x1="${G.i/n*Wd}" x2="${G.i/n*Wd}" y1="0" y2="${H}" stroke="#f7c631" stroke-width="1.4"/>`}
 function summary(){
-  const S=c=>{const a=G.A.filter((x,k)=>x&&G.mv[k].color==c),cnt={};a.forEach(x=>cnt[x.c]=(cnt[x.c]||0)+1);return{acc:a.length?a.reduce((s,x)=>s+x.acc,0)/a.length:0,cnt}},w=S('w'),b=S('b');
+  const S=c=>{const a=G.A.filter((x,k)=>x&&G.mv[k].color==c),cnt={};a.forEach(x=>cnt[x.c]=(cnt[x.c]||0)+1);return{acc:gacc(c),cnt}},w=S('w'),b=S('b');
   G.acc={w:w.acc,b:b.acc};$('sum').hidden=false;$('exp').hidden=false;
   $('sum').innerHTML=`<div class="acc"><div><b>${w.acc.toFixed(1)}</b><small>Точность белых</small></div><div><b>${b.acc.toFixed(1)}</b><small>Точность чёрных</small></div></div>`+
-   Object.keys(CL).map(k=>`<div class="sr"><i style="background:${CL[k][1]}">${CL[k][0]}</i><span>${CL[k][2]}</span><span>${w.cnt[k]||0}</span><span>${b.cnt[k]||0}</span></div>`).join('')+extra(w,b);
+   Object.keys(CL).map(k=>`<div class="sr"><i style="background:${CL[k][1]}">${CL[k][0]}</i><span>${CL[k][2]}</span><span>${w.cnt[k]||0}</span><span>${b.cnt[k]||0}</span></div>`).join('')+sf(extra,w,b);
   draw(false)}
 
 
@@ -404,7 +422,7 @@ function exp(mode){
     let c='';
     if(['chesscom','lichess','eval','full','lines'].includes(mode)){
       c=(r?'[%eval '+evS(r.sc)+'] ':'')+(ck?'[%clk '+ck+'] ':'');
-      if(a&&mode=='chesscom')c+=CL[a.c][2]+'. '+coach(j);
+      if(a&&mode=='chesscom')c+=CL[a.c][2]+'. '+sf(coach,j);
       if(a&&mode=='full')c+=CL[a.c][2]+'; потеря шанса '+(a.loss*100).toFixed(1)+'%; точность хода '+a.acc.toFixed(0)+'%'+(a.best?'; лучший: '+san1(fen[j],a.best):'')+(opn[j]?'; дебют: '+opn[j]:'')+(R[j]&&R[j].l[0]?'; линия: '+pv2(fen[j],R[j].l[0].pv):'');
     }
     nd=false;
@@ -433,7 +451,7 @@ function extra(w,b){
     km=er.concat(all.filter(x=>x[1].c=='brilliant').slice(0,2)).sort((x,y)=>x[0]-y[0]);
   if(km.length)h+='<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Ключевые моменты (нажми, чтобы перейти)</div>'+km.map(([k,a])=>{const m=G.mv[k];
     return `<div class="km" data-i="${k+1}"><i style="background:${CL[a.c][1]}">${CL[a.c][0]}</i><span>${(k>>1)+1}${m.color=='w'?'.':'…'} ${m.san} · ${CL[a.c][2]}</span><small>${fmt(G.R[k].sc)} → ${fmt(G.R[k+1].sc)}</small></div>`}).join('');
-  return h;
+  return h+tmHtml();
 }
 $('sum').onclick=e=>{const s=e.target.closest('[data-i]');if(s){stopPlay();go(+s.dataset.i)}};
 function coach(j){
@@ -449,6 +467,9 @@ function coach(j){
   else if(e0>20000)t.push('упущен форсированный мат');
   else if(e0>150&&e1<50)t.push('преимущество потеряно');
   else if(e0>=-50&&e1<-150)t.push('позиция стала заметно хуже');
+  if(a.best){const tg=tact(fen[j],a.best);if(tg.includes('мат'))t.push('был мат');else if(tg.includes('вилка'))t.push('лучший ход создавал вилку');else if(tg.includes('связка'))t.push('лучший ход создавал связку');else if(tg.includes('сквозной удар'))t.push('лучший ход создавал сквозной удар')}
+  const rp=R[j+1]&&R[j+1].l[0];if(rp&&e1>-20000){const r2=tact(fen[j+1],rp.pv[0]);if(r2.includes('вилка'))t.push('соперник получает вилку');else if(r2.includes('связка'))t.push('соперник получает связку');else if(r2.includes('сквозной удар'))t.push('соперник получает сквозной удар');else if(r2.includes('шах')&&e1<e0-200)t.push('соперник отвечает сильным шахом')}
+  if(phase(j)==0&&j<24){if(m.piece=='q'&&j<10)t.push('ранний выход ферзя');else if((m.piece=='n'||m.piece=='b')&&!m.captured&&mv.slice(0,j).some(x=>x.color==m.color&&x.to===m.from))t.push('та же фигура ходит второй раз в дебюте')}
   const ch=new Chess(fen[j+1]);let hang=0,hs='';
   for(const o of ch.moves({verbose:true})){if(!o.captured)continue;ch.move(o);const rec=ch.moves({verbose:true}).some(r=>r.to===o.to&&r.captured);ch.undo();const g=V[o.captured]-(rec?V[o.piece]:0);if(g>hang){hang=g;hs=o.to}}
   if(hang>=2)t.push('фигура на '+hs+' остаётся под боем');
@@ -456,6 +477,95 @@ function coach(j){
   return (c=='miss'?'Упущена возможность. ':'')+'Потеряно ≈'+Math.round(a.loss*100)+'% шанса на победу'+(t.length?': '+t.join('; '):'')+'.'+(bst?' Лучше: '+bst+'.':'');
 }
 
+/* ---------- тактика: вилка, шах, мат, превращение ---------- */
+function tact(f,u){
+  const ch=new Chess(f),m=tryMv(ch,u),o=[];if(!m)return o;
+  if(/#/.test(m.san))return['мат'];
+  if(m.promotion)o.push('превращение');
+  const chk=/\+/.test(m.san);if(chk)o.push('шах');
+  try{const p=ch.fen().split(' ');p[1]=p[1]=='w'?'b':'w';p[3]='-';const c2=new Chess(p.join(' '));let n=0;
+    for(const x of c2.moves({verbose:true})){if(x.from!==m.to||!x.captured||x.captured=='k')continue;
+      c2.move(x);const rec=c2.moves({verbose:true}).some(r=>r.to===x.to&&r.captured);c2.undo();
+      if(V[x.captured]>V[m.piece]||!rec)n++}
+    if(n+(chk?1:0)>=2&&n>=1)o.push('вилка')}catch(e){}
+  try{const col=new Chess(f).turn(),b0=rays(new Chess(f),col),a0=rays(ch,col);
+    for(const k of a0)if(!b0.has(k)){o.push(k[0]=='p'?'связка':'сквозной удар');break}}catch(e){}
+  return o;
+}
+function rays(ch,col){ // линии ладьи/слона/ферзя: связка (за фигурой ценнее или король) и сквозной удар
+  const B=ch.board(),o=new Set(),D={b:[[1,1],[1,-1],[-1,1],[-1,-1]],r:[[1,0],[-1,0],[0,1],[0,-1]]};D.q=D.b.concat(D.r);
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){const p=B[r][c];if(!p||p.color!=col||!D[p.type])continue;
+    for(const [dr,dc] of D[p.type]){let y=r+dr,x=c+dc,f=null;
+      while(y>=0&&y<8&&x>=0&&x<8){const q=B[y][x];
+        if(q){if(q.color==col)break;if(!f)f=[q,y,x];
+          else{if(q.type=='k'||V[q.type]>V[f[0].type])o.add('p'+f[1]+f[2]+y+x);
+            else if((f[0].type=='k'&&V[q.type]>=3)||(f[0].type!='k'&&V[f[0].type]>V[q.type]&&V[q.type]>=3))o.add('s'+f[1]+f[2]+y+x);break}}
+        y+=dr;x+=dc}}}
+  return o;
+}
+/* ---------- 6. время на ходы ---------- */
+function spent(){const c=G.clk;if(!c)return null;
+  const sec=t=>t.split(':').reduce((a,x)=>a*60+ +x,0),tc=String(G.hd.TimeControl||'').match(/^(\d+)(?:\+(\d+))?$/),base=tc?+tc[1]:null,inc=tc&&tc[2]?+tc[2]:0,pr={w:base,b:base};
+  return G.mv.map((m,j)=>{const v=sec(c[j]),p=pr[m.color];pr[m.color]=v;return p==null?null:Math.max(0,p-v+inc)})}
+function tmHtml(){const sp=spent();if(!sp)return '';
+  const mx=Math.max(5,...sp.filter(x=>x!=null)),n=sp.length,W=300,Hh=60,bw=W/n;let bars='',fast=0,slow=null;
+  sp.forEach((v,j)=>{if(v==null)return;const a=G.A[j],err=a&&BAD.includes(a.c),h=Math.max(1,v/mx*Hh);if(err&&v<=3)fast++;if(!slow||v>slow[1])slow=[j,v];
+    bars+=`<rect data-i="${j+1}" x="${(j*bw).toFixed(1)}" y="${(Hh-h).toFixed(1)}" width="${Math.max(1,bw-.6).toFixed(1)}" height="${h.toFixed(1)}" fill="${err?'#ca3431':G.mv[j].color=='w'?'#eee':'#8a8782'}"/>`});
+  const av=c=>{const a=sp.filter((x,j)=>x!=null&&G.mv[j].color==c);return a.length?(a.reduce((s,x)=>s+x,0)/a.length).toFixed(1):'—'};
+  return `<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Время на ходы (красные — ошибки)</div><svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" style="width:100%;height:60px;background:#403d39;border-radius:6px;cursor:pointer">${bars}</svg><div class="cs" style="margin-top:4px">Среднее на ход: ⚪ ${av('w')} с · ⚫ ${av('b')} с${slow?' · дольше всего: ход '+((slow[0]>>1)+1)+' ('+Math.round(slow[1])+' с)':''}${fast?' · ошибок быстрее 3 с: '+fast:''}</div>`}
+/* ---------- 5. история и личная статистика (хранится только в браузере) ---------- */
+const hist=()=>{try{return JSON.parse(localStorage.getItem('ca_h')||'[]')}catch(e){return[]}};
+function saveHist(){try{
+  const {mv,A,hd}=G,cnt=c=>{const o={};A.forEach((a,k)=>{if(a&&mv[k].color==c)o[a.c]=(o[a.c]||0)+1});return o},
+    ph=c=>[0,1,2].map(p=>{const a=A.filter((x,k)=>x&&mv[k].color==c&&phase(k)==p);return a.length?+(a.reduce((s,x)=>s+x.acc,0)/a.length).toFixed(1):null}),
+    g={k:[hd.White,hd.Black,hd.Date,mv.length,mv[mv.length-1].san].join('|'),W:hd.White||'?',B:hd.Black||'?',Res:hd.Result||'*',op:[...G.opn].reverse().find(x=>x)||'',a:{w:G.acc.w,b:G.acc.b},p:{w:ph('w'),b:ph('b')},c:{w:cnt('w'),b:cnt('b')}},
+    H=hist().filter(x=>x.k!==g.k);H.push(g);localStorage.setItem('ca_h',JSON.stringify(H.slice(-300)));renderStat()}catch(e){}}
+function renderStat(sel){
+  const H=hist(),box=$('stat');if(!H.length){box.hidden=true;return}
+  const cn={};H.forEach(g=>[g.W,g.B].forEach(n=>{if(n&&n!='?')cn[n]=(cn[n]||0)+1}));const names=Object.keys(cn).sort((x,y)=>cn[y]-cn[x]);
+  let me=sel||localStorage.getItem('ca_me');if(!names.includes(me))me=names[0];localStorage.setItem('ca_me',me);
+  const gs=H.filter(g=>g.W==me||g.B==me).map(g=>{const c=g.W==me?'w':'b',r=g.Res;return{c,a:g.a[c],p:g.p[c],e:g.c[c],op:g.op,sc:r=='1/2-1/2'?.5:r=='*'?null:((r=='1-0')==(c=='w')?1:0)}});
+  const av=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null,f1=x=>x==null?'—':x.toFixed(1),accs=gs.map(x=>x.a),tr=accs.length>10?av(accs.slice(-10))-av(accs.slice(-20,-10)):null;
+  const phs=[0,1,2].map(i=>av(gs.map(x=>x.p[i]).filter(v=>v!=null))),ok=phs.filter(v=>v!=null),wk=ok.length>1?PH[phs.indexOf(Math.min(...ok))]:null;
+  const ER={blunder:'Грубых ошибок',mistake:'Ошибок',miss:'Упущений',inaccuracy:'Неточностей'},ops={};
+  gs.forEach(x=>{const o=(x.op||'Без дебюта').split(':')[0];(ops[o]=ops[o]||[]).push(x.a)});
+  const top=Object.entries(ops).sort((x,y)=>y[1].length-x[1].length).slice(0,4),cc=v=>gs.filter(x=>x.sc===v).length;
+  box.hidden=false;
+  box.innerHTML=`<b>Моя статистика</b> <select id="sp" style="width:auto;margin-left:6px">${names.map(x=>`<option${x==me?' selected':''}>${esc(x)}</option>`).join('')}</select>
+  <div class="acc" style="margin-top:8px"><div><b>${gs.length}</b><small>партий · ${cc(1)}/${cc(.5)}/${cc(0)}</small></div><div><b>${f1(av(accs))}</b><small>ср. точность${tr!=null?' ('+(tr>=0?'+':'')+tr.toFixed(1)+' за 10 партий)':''}</small></div></div>`
+  +PH.map((n,i)=>`<div class="ph" style="grid-template-columns:1fr 50px"><span>${n}${wk==n?' ⚠ слабая фаза':''}</span><span>${f1(phs[i])}</span></div>`).join('')
+  +Object.keys(ER).map(k=>`<div class="ph" style="grid-template-columns:1fr 50px"><span>${ER[k]} за партию</span><span>${f1(av(gs.map(x=>x.e[k]||0)))}</span></div>`).join('')
+  +'<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Частые дебюты (партий · точность)</div>'+top.map(([o,a])=>`<div class="ph" style="grid-template-columns:1fr 60px"><span>${esc(o)}</span><span>${a.length} · ${f1(av(a))}</span></div>`).join('')
+  +'<button class="btn" id="hc" style="margin-top:8px;width:100%">Очистить историю</button>';
+  $('sp').onchange=e=>renderStat(e.target.value);$('hc').onclick=()=>{if(confirm('Удалить всю историю партий?')){localStorage.removeItem('ca_h');renderStat()}};
+}
+/* ---------- 7. база партий Lichess (нужен токен) ---------- */
+let XT=null;const XC=new Map();
+function xplr(){const t=localStorage.getItem('ca_tok'),b=$('xp');if(!t){b.hidden=true;return}b.hidden=false;clearTimeout(XT);
+  XT=setTimeout(async()=>{const f=G&&G.fen[G.i];if(!f)return;const k=f.split(' ').slice(0,4).join(' ');
+    try{let d=XC.get(k);if(!d){b.innerHTML='<small>Загружаю базу Lichess…</small>';
+        const r=await fetch('https://explorer.lichess.ovh/lichess?variant=standard&speeds=blitz,rapid,classical&moves=5&topGames=0&recentGames=0&fen='+encodeURIComponent(f),{headers:{Authorization:'Bearer '+t}});
+        if(r.status==401){b.innerHTML='<small>Токен Lichess не принят</small>';return}if(!r.ok)throw 0;d=await r.json();XC.set(k,d)}
+      if(!G||G.fen[G.i]!==f)return;const tot=d.white+d.draws+d.black;
+      b.innerHTML='<b>База Lichess</b> <small>'+(d.opening?esc(d.opening.name)+' · ':'')+'партий: '+tot.toLocaleString('ru')+'</small>'+(d.moves||[]).map(m=>{const n=m.white+m.draws+m.black,p=x=>Math.round(x/n*100);
+        return `<div class="xr"><b>${esc(m.san)}</b><small>${n.toLocaleString('ru')}</small><div class="xb"><i style="width:${p(m.white)}%;background:#eee"></i><i style="width:${p(m.draws)}%;background:#888"></i><i style="width:${p(m.black)}%;background:#222"></i></div></div>`}).join('')
+    }catch(e){b.innerHTML='<small>База недоступна</small>'}},400)}
+$('tok').value=localStorage.getItem('ca_tok')||'';$('tok').onchange=()=>localStorage.setItem('ca_tok',$('tok').value.trim());
+
+const sf=(f,...a)=>{try{return f(...a)}catch(e){return ''}};
+function gacc(c){
+  const n=G.mv.length,wps=G.R.map(r=>wp(r.sc)*100),h=Math.max(1,Math.min(4,Math.round(n/20))),xs=[],ws=[];
+  G.A.forEach((a,j)=>{if(!a||G.mv[j].color!=c)return;
+    const sl=wps.slice(Math.max(0,j-h),Math.min(n,j+h)+1),mu=sl.reduce((s,x)=>s+x,0)/sl.length,sd=Math.sqrt(sl.reduce((s,x)=>s+(x-mu)*(x-mu),0)/sl.length);
+    xs.push(a.acc);ws.push(Math.max(.5,Math.min(12,sd)))});
+  if(!xs.length)return 0;
+  const sw=ws.reduce((s,x)=>s+x,0),wm=xs.reduce((s,x,i)=>s+x*ws[i],0)/sw,hm=xs.length/xs.reduce((s,x)=>s+1/Math.max(x,1),0);
+  return(wm+hm)/2;
+}
+/* запоминаем выбор глубины и движка */
+['dep','eng'].forEach(id=>{const v=localStorage.getItem('ca_'+id);if(v&&[...$(id).options].some(o=>o.value==v))$(id).value=v;$(id).onchange=()=>localStorage.setItem('ca_'+id,$(id).value)});
+
+$('stp').onclick=()=>{if(G)G.stop=1;$('stp').textContent='Останавливаю…'};
 function go(k){if(!G)return;k=Math.max(0,Math.min(G.mv.length,k));if(k===G.i)return;const an=Math.abs(k-G.i)===1;G.i=k;draw(an);
   if(an&&k>0){const s=G.mv[k-1].san;tone(/[#+]/.test(s)?880:s.includes('x')?330:520)}}
 function stopPlay(){clearInterval(timer);timer=null;$('bp').textContent='▶ Авто'}
@@ -472,7 +582,7 @@ $('thm').onclick=()=>{th=(th+1)%THEMES.length;document.documentElement.style.set
 $('snd').onclick=()=>{sndOn=!sndOn;$('snd').textContent=sndOn?'🔊':'🔇'};
 document.addEventListener('keydown',e=>{if(!G||$('rev').hidden||/TEXTAREA|INPUT/.test(e.target.tagName))return;
   if(e.key=='ArrowLeft')go(G.i-1);else if(e.key=='ArrowRight')go(G.i+1);else if(e.key=='Home')go(0);else if(e.key=='End')go(G.mv.length);else if(e.key=='f')$('bf').click()});
-$('back').onclick=()=>{JOB++;stopPlay();if(W){W.terminate();W=null}unlock();G=null;$('rev').hidden=true;$('home').hidden=false};
+$('back').onclick=()=>{JOB++;stopPlay();if(W){W.terminate();W=null}unlock();G=null;$('rev').hidden=true;$('home').hidden=false;renderStat()};
 
 /* ---------- запуск ---------- */
 async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
@@ -485,37 +595,46 @@ $('go').onclick=()=>{
   mv.forEach(m=>{p.move({from:m.from,to:m.to,promotion:m.promotion});fen.push(p.fen())});
   const ck=[...txt.matchAll(/\[%clk\s+([\d:.]+)\]/g)].map(x=>x[1]),job=++JOB;G={clk:ck.length==mv.length?ck:null,mv,fen,hd,R:[],A:[],i:0,fl:false,bk:[],opn:[],acc:null,done:false};cloudOff=false;
   els.forEach(o=>o.el.remove());els=[];msg('');
-  $('home').hidden=true;$('rev').hidden=false;$('sum').hidden=true;$('exp').hidden=true;$('pb').style.width='0';
+  $('home').hidden=true;$('rev').hidden=false;$('sum').hidden=true;$('exp').hidden=true;$('stp').hidden=false;$('stp').textContent='⏹ Остановить разбор и показать итог';$('pb').style.width='0';
   buildSq();applyBook();moves();draw(false);run(job);
 };
 async function run(job){
-  const dep=+$('dep').value,ms=dep<14?1500:dep<18?3500:dep<22?9000:dep<30?20000:30000,n=G.mv.length,st=$('st'),dn=dep>=40?'максимум':'глубина '+dep;
+  const dep=+$('dep').value,ms=dep<14?1500:dep<18?3500:dep<22?9000:dep<30?20000:30000,n=G.mv.length,d1=dep>14?12:dep,m1=dep>14?1200:ms,st=$('st'),dn=dep>=40?'максимум':'глубина '+dep;
   const say=(b,t)=>st.textContent='Загрузка движка… '+(b/1048576).toFixed(1)+(t?' из '+(t/1048576).toFixed(1):'')+' МБ';
   lock();
   try{
     st.textContent='Запуск движка…';
-    const sp=await spawn($('eng').value,say);
-    if(job!==JOB){sp.w.terminate();return}
-    const w=sp.w;W=w;
-    w.onerror=()=>{if(job===JOB)st.textContent='Ошибка движка. Попробуй другой движок в списке.'};
-    await cmd(w,'uci','uciok');w.postMessage('setoption name Hash value '+(sp.threads?(MOB?64:256):(MOB?16:64)));if(sp.threads)w.postMessage('setoption name Threads value '+sp.threads);
-    w.postMessage('setoption name MultiPV value 2');await cmd(w,'isready','readyok');w.postMessage('ucinewgame');
+    let sp=null,w=null;
+    try{sp=await spawn($('eng').value,say)}catch(e){sp=null}
+    if(job!==JOB){if(sp)sp.w.terminate();return}
+    if(sp){w=sp.w;W=w;
+      w.onerror=()=>{if(job===JOB)st.textContent='Ошибка движка. Попробуй другой движок в списке.'};
+      await cmd(w,'uci','uciok');w.postMessage('setoption name Hash value '+(sp.threads?(MOB?64:256):(MOB?16:64)));if(sp.threads)w.postMessage('setoption name Threads value '+sp.threads);
+      w.postMessage('setoption name MultiPV value 2');await cmd(w,'isready','readyok');w.postMessage('ucinewgame')}
+    else sp={name:'Облачный режим (Lichess + Chess-API), движок не загрузился'};
     let hits=0,tbh=0;
     for(let k=0;k<=n;k++){
-      if(job!==JOB)return;
+      if(job!==JOB)return;if(G.stop)break;
       const ch=new Chess(G.fen[k]);
       if(ch.game_over())G.R[k]={sc:ch.in_checkmate()?(ch.turn()=='w'?-30000:30000):0,l:[]};
-      else{let a=await tb(G.fen[k]);if(job!==JOB)return;
+      else{let fs=0,a=await tb(G.fen[k]);if(job!==JOB)return;
         if(a)tbh++;else{a=await cloud(G.fen[k],dep);if(job!==JOB)return;if(a)hits++}
-        if(!a){a=await search(w,G.fen[k],dep,ms);if(job!==JOB)return}
-        G.R[k]=a.length?{sc:a[0].sc,l:a}:{sc:0,l:[]}}
+        if(!a){a=w?await search(w,G.fen[k],d1,m1):await capi(G.fen[k]);fs=w?1:0;if(job!==JOB)return;if(!a)throw new Error('ни один источник не дал оценку позиции '+k)}
+        G.R[k]=a.length?{sc:a[0].sc,l:a,f:fs}:{sc:0,l:[],f:0}}
       if(k>0)grade(k-1);
       $('pb').style.width=(k/n*100)+'%';st.textContent=sp.name+' · '+dn+' · позиция '+k+' из '+n+(hits?' · из облака Lichess: '+hits:'')+(tbh?' · таблицы 7 фигур: '+tbh:'')+' · не сворачивай вкладку';
       moves();draw(false);
     }
-    w.terminate();W=null;unlock();G.done=true;st.textContent=sp.name+' · анализ завершён ('+dn+(hits?', из облака Lichess: '+hits:'')+')';applyBook();summary();
-  }catch(e){unlock();if(job===JOB)st.textContent='Не удалось запустить движок. '+(ERR.length?ERR.slice(0,3).join(' | '):String(e&&e.message||e))}
+    if(dep>14&&w&&!G.stop){ // второй проход: глубокий пересчёт ключевых позиций
+      const need=new Set();G.A.forEach((a,j)=>{if(a&&(BAD.includes(a.c)||a.c=='brilliant'||a.c=='great'||a.loss>.03)){need.add(j);need.add(j+1)}});
+      const ks=[...need].filter(k=>G.R[k]&&G.R[k].f).sort((x,y)=>x-y);let q=0;
+      for(const k of ks){if(job!==JOB)return;if(G.stop)break;const a=await search(w,G.fen[k],dep,ms);if(job!==JOB)return;
+        if(a.length)G.R[k]={sc:a[0].sc,l:a,f:0};q++;$('pb').style.width=(q/ks.length*100)+'%';st.textContent=sp.name+' · уточняю ключевые позиции '+q+' из '+ks.length}
+      for(let j=0;j<G.R.length-1;j++)grade(j);moves();draw(false)}
+    if(w)w.terminate();W=null;unlock();G.done=true;$('stp').hidden=true;st.textContent=sp.name+(G.stop?' · остановлен вручную (':' · анализ завершён (')+dn+(hits?', из облака Lichess: '+hits:'')+')';applyBook();summary();if(!G.stop)saveHist();
+  }catch(e){unlock();$('stp').hidden=true;if(job===JOB)st.textContent='Разбор остановлен: '+(ERR.length?ERR.slice(0,3).join(' | '):String(e&&e.message||e))}
 }
+renderStat();
 </script>
 </body>
 </html>
