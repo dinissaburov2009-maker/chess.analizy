@@ -1,1 +1,2 @@
 # chess.analizy
+dd
