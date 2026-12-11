@@ -81,6 +81,9 @@ label.btn{display:block}
 #mv span{display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:5px;cursor:pointer;font-weight:600}
 #mv span.on{background:#4a4743}
 #mv span i{width:14px;height:14px;border-radius:50%;font-size:7px;font-weight:900;display:grid;place-items:center;font-style:normal;color:#fff}
+.ph{display:grid;grid-template-columns:1fr 44px 44px;padding:3px 0}.ph span:nth-child(n+2){text-align:center;font-weight:700}
+.km{display:flex;gap:8px;align-items:center;padding:5px 0;cursor:pointer}.km i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:900;font-style:normal;color:#fff}.km small{margin-left:auto;color:var(--m)}
+#exp select{margin:6px 0}#xs{color:var(--g);min-height:16px;font-size:12px}
 .right{display:flex;flex-direction:column;gap:8px}
 @media(min-width:900px){#rev .wrap{flex-direction:row;align-items:flex-start;gap:18px;padding:8px 16px}
 .left{width:min(62vw,calc(100vh - 220px));flex:none}.right{flex:1;min-width:300px}}
@@ -103,7 +106,7 @@ label.btn{display:block}
   <div class="row">
     <select id="dep"><option value="12">Быстро · глубина 12</option><option value="16" selected>Стандарт · глубина 16</option><option value="20">Глубоко · глубина 20</option><option value="24">Очень глубоко · 24</option><option value="40">Максимум · 30 сек/позиция</option></select>
   </div>
-  <select id="eng"><option value="lite19">Stockfish 19 Lite · 2 МБ (быстрый старт)</option><option value="full19">Stockfish 19 Полный · 94 МБ (сильнейший)</option><option value="lite18">Stockfish 18 Lite · 7 МБ</option></select>
+  <select id="eng"><option value="lite19">Stockfish 19 Lite · 2 МБ (быстрый старт)</option><option value="full19">Stockfish 19 Полный · 94 МБ (сильнейший)</option><option value="lite18">Stockfish 18 Lite · 7 МБ</option><option value="lite16">Stockfish 16 · запасной, для старых телефонов</option></select>
   <div id="msg"></div>
   <button class="btn big" id="go">Анализировать партию</button>
   <small>Сначала спрашиваем готовые оценки в облаке Lichess, остальное считает Stockfish на телефоне.</small>
@@ -125,6 +128,7 @@ label.btn{display:block}
     <div class="card"><div id="st"></div><div id="pbw"><div id="pb"></div></div></div>
     <div class="card"><svg id="gr" viewBox="0 0 300 64" preserveAspectRatio="none"></svg></div>
     <div class="card" id="sum" hidden></div>
+    <div class="card" id="exp" hidden><b>Экспорт партии</b><select id="xf"><option value="chesscom">PGN · как Chess.com (оценки, часы, комментарии)</option><option value="lichess">PGN · как Lichess (%eval, %clk, NAG, варианты)</option><option value="full">PGN · максимум (всё + лучшие линии)</option><option value="lines">PGN · топ-линии движка на каждом ходу</option><option value="eval">PGN · только %eval (ChessBase, SCID, Arena)</option><option value="nag">PGN · только символы !! ! ?! ? ??</option><option value="clean">PGN · чистый, с заголовками и дебютом</option><option value="json">JSON · все данные хода</option><option value="csv">CSV · таблица ходов</option><option value="fen">FEN · список позиций</option></select><div class="row"><button class="btn" id="xc">📋 Копировать</button><button class="btn" id="xd">⬇ Скачать</button></div><div id="xs"></div></div>
     <div class="card"><div id="mv"></div></div>
     <button class="btn" id="back">← Другая партия</button>
   </div>
@@ -188,7 +192,7 @@ $('lk').onclick=async()=>{const m=$('lnk').value.match(/lichess\.org\/(?:game\/e
   try{const r=await fetch('https://lichess.org/game/export/'+m[1]+'?clocks=false&evals=false');if(!r.ok)throw 0;const t=(await r.text()).trim();setGames([{pgn:t,l:lab(t)}]);msg('Партия загружена')}catch(e){msg('Не удалось загрузить партию Lichess.')}};
 
 /* ---------- дебютная книга (Lichess chess-openings, CC0) ---------- */
-const BK={pre:new Set(),nm:new Map(),epd:new Map(),ok:false};
+const BK={pre:new Set(),nm:new Map(),en:new Map(),epd:new Map(),ok:false};
 const stripS=s=>s.replace(/[+#]/g,'');
 async function loadBook(){
   try{const tx=await Promise.all(['a','b','c','d','e'].map(async x=>{
@@ -196,7 +200,7 @@ async function loadBook(){
     const list=[];
     tx.join('\n').split('\n').forEach(l=>{const p=l.split('\t');if(p.length<3||p[0]=='eco')return;
       const mv=stripS(p[2]).replace(/\d+\.(\.\.)?/g,' ').trim().split(/\s+/);if(!mv[0])return;
-      for(let k=1;k<=mv.length;k++)BK.pre.add(mv.slice(0,k).join(' '));BK.nm.set(mv.join(' '),p[1]);list.push([mv,p[1]])});
+      for(let k=1;k<=mv.length;k++)BK.pre.add(mv.slice(0,k).join(' '));BK.nm.set(mv.join(' '),p[1]);BK.en.set(p[1],p[0]);list.push([mv,p[1]])});
     BK.ok=BK.pre.size>0;applyBook();
     const pass=(i)=>{const t=Date.now();while(i<list.length&&Date.now()-t<10){const [mv,n]=list[i++],c=new Chess();let ok=1;for(const m of mv)if(!c.move(m,{sloppy:true})){ok=0;break}if(ok)BK.epd.set(c.fen().split(' ').slice(0,3).join(' '),n)}
       if(i<list.length)setTimeout(()=>pass(i),0);else applyBook()};
@@ -223,10 +227,11 @@ loadBook();
 /* ---------- движок: Stockfish.js 19 (разработка спонсируется Chess.com) ---------- */
 const MIR=['https://cdn.jsdelivr.net/npm/','https://fastly.jsdelivr.net/npm/','https://gcore.jsdelivr.net/npm/','https://unpkg.com/'];
 const SF19L=['stockfish@19.0.1','stockfish-19-lite-single','Stockfish 19 Lite'],SF18L=['stockfish@18.0.8','stockfish-18-lite-single','Stockfish 18 Lite'];
-const ENGS={full19:[['stockfish@19.0.1','stockfish-19-single','Stockfish 19 NNUE (полный)'],SF19L,SF18L],lite19:[SF19L,SF18L],lite18:[SF18L,SF19L]};
+const SF16=['stockfish@16.0.0','stockfish-nnue-16-single','Stockfish 16 NNUE'];
+const ENGS={full19:[['stockfish@19.0.1','stockfish-19-single','Stockfish 19 NNUE (полный)'],SF19L,SF18L,SF16],lite19:[SF19L,SF18L,SF16],lite18:[SF18L,SF19L,SF16],lite16:[SF16,SF18L,SF19L]};
 async function spawn(kind,say){
   ERR=[];
-  if(window.crossOriginIsolated&&kind!='lite18'){try{const h=await fetch('sf/stockfish-19-lite.js',{method:'HEAD'});
+  if(window.crossOriginIsolated&&kind!='lite18'&&kind!='lite16'){try{const h=await fetch('sf/stockfish-19-lite.js',{method:'HEAD'});
     if(h.ok){const t=Math.max(2,Math.min((navigator.hardwareConcurrency||4)-1,16));return{w:new Worker('sf/stockfish-19-lite.js'),name:'Stockfish 19 Lite · '+t+' потоков',threads:t}}}catch(e){}}
   for(const [pkg,file,name] of ENGS[kind]){
     for(const mi of (file=='stockfish-19-single'?[0,3]:[0,1,2,3])){
@@ -254,6 +259,17 @@ function search(w,fen,depth,ms){
         a[mp-1]={sc:tw*(m[1]=='cp'?+m[2]:Math.sign(+m[2])*(30000-2*Math.abs(+m[2]))),pv,d};
       }else if(l.startsWith('bestmove')){clearTimeout(to);res(a.filter(Boolean))}};
     w.postMessage('position fen '+fen);w.postMessage('go depth '+depth+' movetime '+ms);});
+}
+/* таблицы Lichess для позиций до 7 фигур: абсолютно точный результат и мат за N */
+async function tb(fen){
+  if(navigator.onLine===false||fen.split(' ')[0].replace(/[^a-zA-Z]/g,'').length>7)return null;
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),2500);
+  try{const r=await fetch('https://tablebase.lichess.ovh/standard?fen='+encodeURIComponent(fen),{signal:c.signal});if(!r.ok)return null;
+    const d=await r.json();if(!d.moves||!d.moves.length)return null;
+    const tw=fen.split(' ')[1]=='w'?1:-1,F={loss:'win',win:'loss','blessed-loss':'cursed-win','cursed-win':'blessed-loss'};
+    return d.moves.slice(0,2).map(m=>{const x=F[m.category]||'draw',mt=30000-2*Math.ceil((Math.abs(m.dtm||0)+1)/2);
+      const v=x=='win'?(m.dtm==null?3000:mt):x=='loss'?(m.dtm==null?-3000:-mt):0;return{sc:tw*v,pv:[normU(m.uci,fen)],d:99}});
+  }catch(e){return null}finally{clearTimeout(t)}
 }
 /* готовые оценки Lichess (cp и mate — с точки зрения белых) */
 async function cloud(fen,dep){
@@ -346,7 +362,7 @@ function draw(anim){
     else{const k=CL[a.c];let s=r?'Оценка: '+fmt(r.sc):'';
       if(!['brilliant','great','best','book'].includes(a.c)&&a.best)s='Лучше было: <b>'+san1(fen[i-1],a.best)+'</b> · '+s;
       if(G.opn[i-1])s=esc(G.opn[i-1])+(G.bk[i-1]?'':' · ')+(G.bk[i-1]?'':s);
-      c=`<div class="ci" style="background:${k[1]}">${k[0]}</div><div><div class="ct" style="color:${k[1]}">${m.san} — ${k[2]}</div><div class="cs">${s}${i==n&&hd.Result?' · '+esc(hd.Result):''}</div></div>`}}
+      c=`<div class="ci" style="background:${k[1]}">${k[0]}</div><div><div class="ct" style="color:${k[1]}">${m.san} — ${k[2]}</div><div class="cs">${s}${i==n&&hd.Result?' · '+esc(hd.Result):''}</div><div class="cs" style="color:#cfcdc8;margin-top:3px">${coach(i-1)}</div></div>`}}
   $('card').innerHTML=c;
   $('lines').innerHTML=r&&r.l.length?r.l.map(x=>`<div><b>${fmt(x.sc)}</b><span>${pvSan(fen[i],x.pv)}</span></div>`).join(''):'<span style="color:var(--m)">Линии движка появятся после анализа позиции</span>';
   document.querySelectorAll('#mv span').forEach(s=>s.classList.toggle('on',+s.dataset.i===i));
@@ -361,10 +377,84 @@ function graph(){const n=G.mv.length,Wd=300,H=64,last=G.R.length-1;if(last<0){$(
   $('gr').innerHTML=`<rect width="${Wd}" height="${H}" fill="#403d39"/><path d="M0,${H}L${pts.join('L')}L${(last/n*Wd).toFixed(1)},${H}Z" fill="#fff"/><line x1="0" x2="${Wd}" y1="${H/2}" y2="${H/2}" stroke="#888" stroke-width=".5"/>${dots}<line x1="${G.i/n*Wd}" x2="${G.i/n*Wd}" y1="0" y2="${H}" stroke="#f7c631" stroke-width="1.4"/>`}
 function summary(){
   const S=c=>{const a=G.A.filter((x,k)=>x&&G.mv[k].color==c),cnt={};a.forEach(x=>cnt[x.c]=(cnt[x.c]||0)+1);return{acc:a.length?a.reduce((s,x)=>s+x.acc,0)/a.length:0,cnt}},w=S('w'),b=S('b');
-  G.acc={w:w.acc,b:b.acc};$('sum').hidden=false;
+  G.acc={w:w.acc,b:b.acc};$('sum').hidden=false;$('exp').hidden=false;
   $('sum').innerHTML=`<div class="acc"><div><b>${w.acc.toFixed(1)}</b><small>Точность белых</small></div><div><b>${b.acc.toFixed(1)}</b><small>Точность чёрных</small></div></div>`+
-   Object.keys(CL).map(k=>`<div class="sr"><i style="background:${CL[k][1]}">${CL[k][0]}</i><span>${CL[k][2]}</span><span>${w.cnt[k]||0}</span><span>${b.cnt[k]||0}</span></div>`).join('');
+   Object.keys(CL).map(k=>`<div class="sr"><i style="background:${CL[k][1]}">${CL[k][0]}</i><span>${CL[k][2]}</span><span>${w.cnt[k]||0}</span><span>${b.cnt[k]||0}</span></div>`).join('')+extra(w,b);
   draw(false)}
+
+
+/* ---------- экспорт: PGN в разных стилях, JSON, CSV, FEN ---------- */
+const evS=s=>Math.abs(s)>20000?'#'+(s>0?'':'-')+Math.ceil((30000-Math.abs(s))/2):(s/100).toFixed(2);
+const NAG={brilliant:3,great:1,inaccuracy:6,mistake:2,miss:2,blunder:4},BAD=['inaccuracy','mistake','miss','blunder'];
+const pv2=(f,pv)=>pvSan(f,pv).replace(/…/g,'...');
+const um=m=>m.from+m.to+(m.promotion||'');
+function exp(mode){
+  const {mv,fen,A,R,hd,clk,opn}=G,cl=x=>String(x==null?'':x).replace(/[{}]/g,'');
+  if(mode=='fen')return fen.join('\n');
+  if(mode=='json')return JSON.stringify({headers:hd,accuracy:G.acc,moves:mv.map((m,j)=>({ply:j+1,color:m.color,san:m.san,uci:um(m),fen:fen[j+1],class:A[j]?A[j].c:null,eval:R[j+1]?evS(R[j+1].sc):null,winLoss:A[j]?+A[j].loss.toFixed(4):null,accuracy:A[j]?+A[j].acc.toFixed(1):null,best:A[j]?A[j].best:null,opening:opn[j]||null,clock:clk?clk[j]:null}))},null,1);
+  if(mode=='csv')return 'ply,color,san,class,eval,win_loss,accuracy,best,opening,clock\n'+mv.map((m,j)=>[j+1,m.color,m.san,A[j]?A[j].c:'',R[j+1]?evS(R[j+1].sc):'',A[j]?A[j].loss.toFixed(4):'',A[j]?A[j].acc.toFixed(1):'',A[j]&&A[j].best?san1(fen[j],A[j].best):'',opn[j]||'',clk?clk[j]:''].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const H=Object.assign({Event:'?',Site:'?',Date:'????.??.??',Round:'?',White:'?',Black:'?',Result:'*'},hd),op=[...opn].reverse().find(x=>x)||'',eco=BK.en.get(op),rich=mode!='clean'&&mode!='nag';
+  if(op){H.Opening=H.Opening||op;if(eco)H.ECO=H.ECO||eco}
+  if(rich){H.Annotator='Chess Analyzer · Stockfish';if(G.acc){H.WhiteAccuracy=G.acc.w.toFixed(1);H.BlackAccuracy=G.acc.b.toFixed(1);H.WhiteEstRating=rate(G.acc.w);H.BlackEstRating=rate(G.acc.b)}}
+  const ro=['Event','Site','Date','Round','White','Black','Result'],ks=ro.concat(Object.keys(H).filter(k=>!ro.includes(k)));
+  let t='',nd=true;
+  mv.forEach((m,j)=>{const a=A[j],r=R[j+1],w=m.color=='w',num=(j>>1)+1,bad=a&&BAD.includes(a.c),ck=clk?clk[j]:'';
+    t+=w?num+'. ':(nd||!j?num+'... ':'');t+=m.san;
+    if(a&&NAG[a.c]&&mode!='clean'&&mode!='eval')t+=' $'+NAG[a.c];
+    let c='';
+    if(['chesscom','lichess','eval','full','lines'].includes(mode)){
+      c=(r?'[%eval '+evS(r.sc)+'] ':'')+(ck?'[%clk '+ck+'] ':'');
+      if(a&&mode=='chesscom')c+=CL[a.c][2]+'. '+coach(j);
+      if(a&&mode=='full')c+=CL[a.c][2]+'; потеря шанса '+(a.loss*100).toFixed(1)+'%; точность хода '+a.acc.toFixed(0)+'%'+(a.best?'; лучший: '+san1(fen[j],a.best):'')+(opn[j]?'; дебют: '+opn[j]:'')+(R[j]&&R[j].l[0]?'; линия: '+pv2(fen[j],R[j].l[0].pv):'');
+    }
+    nd=false;
+    if(c.trim()){t+=' {'+cl(c).trim()+'}';nd=true}
+    if(['chesscom','lichess','full'].includes(mode)&&bad&&R[j]&&R[j].l[0]){t+=' ('+pv2(fen[j],R[j].l[0].pv)+')';nd=true}
+    if(mode=='lines'&&R[j])R[j].l.forEach(x=>{if(x.pv[0]!==um(m)){t+=' ('+pv2(fen[j],x.pv)+')';nd=true}});
+    t+=' ';
+  });
+  return ks.map(k=>'['+k+' "'+String(H[k]).replace(/(["\\])/g,'\\$1')+'"]').join('\n')+'\n\n'+(t+H.Result).replace(/(.{1,90})(\s|$)/g,'$1\n').trim()+'\n';
+}
+$('xc').onclick=async()=>{const t=exp($('xf').value);try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove()}$('xs').textContent='Скопировано';setTimeout(()=>$('xs').textContent='',2000)};
+$('xd').onclick=()=>{const m=$('xf').value,x={json:['json','application/json'],csv:['csv','text/csv'],fen:['txt','text/plain']}[m]||['pgn','application/x-chess-pgn'],u=URL.createObjectURL(new Blob([exp(m)],{type:x[1]+';charset=utf-8'})),a=document.createElement('a');
+  a.href=u;a.download=((G.hd.White||'w')+'_'+(G.hd.Black||'b')+'_'+m+'.'+x[0]).replace(/[^\w.\-]+/g,'_');document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)};
+
+
+/* ---------- оценка игры, фазы, ключевые моменты, пояснения ---------- */
+const PH=['Дебют','Миттельшпиль','Эндшпиль'],NM={p:'пешку',n:'коня',b:'слона',r:'ладью',q:'ферзя'};
+function phase(j){let s=0;for(const ch of G.fen[j].split(' ')[0]){const v={n:3,b:3,r:5,q:9}[ch.toLowerCase()];if(v)s+=v}return s<=26?2:(j<20||G.bk[j])?0:1}
+const RT=[[30,100],[45,300],[55,500],[65,800],[72,1100],[78,1400],[83,1700],[88,2000],[92,2300],[95,2600],[98,2900],[100,3100]];
+function rate(a){if(a<=RT[0][0])return RT[0][1];for(let i=1;i<RT.length;i++)if(a<=RT[i][0]){const [x0,y0]=RT[i-1],[x1,y1]=RT[i];return Math.round((y0+(y1-y0)*(a-x0)/(x1-x0))/10)*10}return 3100}
+function extra(w,b){
+  let h=`<div class="acc" style="margin-top:8px"><div><b>${rate(w.acc)}</b><small>Оценка игры белых ≈</small></div><div><b>${rate(b.acc)}</b><small>Оценка игры чёрных ≈</small></div></div>`;
+  const P=c=>[0,1,2].map(p=>{const a=G.A.filter((x,k)=>x&&G.mv[k].color==c&&phase(k)==p);return a.length?(a.reduce((s,x)=>s+x.acc,0)/a.length).toFixed(0):'—'}),pw=P('w'),pb=P('b');
+  h+='<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Точность по фазам</div><div class="ph"><span></span><span>⚪</span><span>⚫</span></div>'+PH.map((n,p)=>`<div class="ph"><span>${n}</span><span>${pw[p]}</span><span>${pb[p]}</span></div>`).join('');
+  const all=G.A.map((a,k)=>[k,a]).filter(x=>x[1]),er=all.filter(x=>['blunder','mistake','miss'].includes(x[1].c)).sort((x,y)=>y[1].loss-x[1].loss).slice(0,4),
+    km=er.concat(all.filter(x=>x[1].c=='brilliant').slice(0,2)).sort((x,y)=>x[0]-y[0]);
+  if(km.length)h+='<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Ключевые моменты (нажми, чтобы перейти)</div>'+km.map(([k,a])=>{const m=G.mv[k];
+    return `<div class="km" data-i="${k+1}"><i style="background:${CL[a.c][1]}">${CL[a.c][0]}</i><span>${(k>>1)+1}${m.color=='w'?'.':'…'} ${m.san} · ${CL[a.c][2]}</span><small>${fmt(G.R[k].sc)} → ${fmt(G.R[k+1].sc)}</small></div>`}).join('');
+  return h;
+}
+$('sum').onclick=e=>{const s=e.target.closest('[data-i]');if(s){stopPlay();go(+s.dataset.i)}};
+function coach(j){
+  const a=G.A[j];if(!a)return '';const {mv,fen,R}=G,m=mv[j],sg=m.color=='w'?1:-1,c=a.c,bst=a.best?san1(fen[j],a.best):null,e0=R[j]?R[j].sc*sg:0,e1=R[j+1]?R[j+1].sc*sg:0;
+  if(c=='book')return G.opn[j]?'Теория: '+esc(G.opn[j])+'.':'Ход по дебютной теории.';
+  if(c=='brilliant')return 'Оправданная жертва: позиция остаётся хорошей, а найти такой ход трудно.';
+  if(c=='great')return 'Ключевой ход: альтернативы заметно хуже.';
+  if(c=='best')return 'Лучший ход по мнению движка.';
+  if(c=='excellent')return 'Почти равноценен лучшему'+(bst?' ('+bst+')':'')+'.';
+  if(c=='good')return 'Нормальный ход'+(bst?', но точнее было '+bst:'')+'.';
+  const t=[];
+  if(e1<-20000)t.push('после хода у соперника мат в '+Math.ceil((30000+e1)/2));
+  else if(e0>20000)t.push('упущен форсированный мат');
+  else if(e0>150&&e1<50)t.push('преимущество потеряно');
+  else if(e0>=-50&&e1<-150)t.push('позиция стала заметно хуже');
+  const ch=new Chess(fen[j+1]);let hang=0,hs='';
+  for(const o of ch.moves({verbose:true})){if(!o.captured)continue;ch.move(o);const rec=ch.moves({verbose:true}).some(r=>r.to===o.to&&r.captured);ch.undo();const g=V[o.captured]-(rec?V[o.piece]:0);if(g>hang){hang=g;hs=o.to}}
+  if(hang>=2)t.push('фигура на '+hs+' остаётся под боем');
+  if(a.best&&!m.captured){const bm=tryMv(new Chess(fen[j]),a.best);if(bm&&bm.captured&&V[bm.captured]>=3)t.push('можно было выиграть '+NM[bm.captured]);}
+  return (c=='miss'?'Упущена возможность. ':'')+'Потеряно ≈'+Math.round(a.loss*100)+'% шанса на победу'+(t.length?': '+t.join('; '):'')+'.'+(bst?' Лучше: '+bst+'.':'');
+}
 
 function go(k){if(!G)return;k=Math.max(0,Math.min(G.mv.length,k));if(k===G.i)return;const an=Math.abs(k-G.i)===1;G.i=k;draw(an);
   if(an&&k>0){const s=G.mv[k-1].san;tone(/[#+]/.test(s)?880:s.includes('x')?330:520)}}
@@ -393,9 +483,9 @@ $('go').onclick=()=>{
   const mv=c.history({verbose:true});if(!mv.length)return msg('В партии нет ходов.');
   const hd=c.header(),p=new Chess(hd.FEN||undefined),fen=[p.fen()];
   mv.forEach(m=>{p.move({from:m.from,to:m.to,promotion:m.promotion});fen.push(p.fen())});
-  const job=++JOB;G={mv,fen,hd,R:[],A:[],i:0,fl:false,bk:[],opn:[],acc:null,done:false};cloudOff=false;
+  const ck=[...txt.matchAll(/\[%clk\s+([\d:.]+)\]/g)].map(x=>x[1]),job=++JOB;G={clk:ck.length==mv.length?ck:null,mv,fen,hd,R:[],A:[],i:0,fl:false,bk:[],opn:[],acc:null,done:false};cloudOff=false;
   els.forEach(o=>o.el.remove());els=[];msg('');
-  $('home').hidden=true;$('rev').hidden=false;$('sum').hidden=true;$('pb').style.width='0';
+  $('home').hidden=true;$('rev').hidden=false;$('sum').hidden=true;$('exp').hidden=true;$('pb').style.width='0';
   buildSq();applyBook();moves();draw(false);run(job);
 };
 async function run(job){
@@ -410,16 +500,17 @@ async function run(job){
     w.onerror=()=>{if(job===JOB)st.textContent='Ошибка движка. Попробуй другой движок в списке.'};
     await cmd(w,'uci','uciok');w.postMessage('setoption name Hash value '+(sp.threads?(MOB?64:256):(MOB?16:64)));if(sp.threads)w.postMessage('setoption name Threads value '+sp.threads);
     w.postMessage('setoption name MultiPV value 2');await cmd(w,'isready','readyok');w.postMessage('ucinewgame');
-    let hits=0;
+    let hits=0,tbh=0;
     for(let k=0;k<=n;k++){
       if(job!==JOB)return;
       const ch=new Chess(G.fen[k]);
       if(ch.game_over())G.R[k]={sc:ch.in_checkmate()?(ch.turn()=='w'?-30000:30000):0,l:[]};
-      else{let a=await cloud(G.fen[k],dep);if(job!==JOB)return;
-        if(a)hits++;else{a=await search(w,G.fen[k],dep,ms);if(job!==JOB)return}
+      else{let a=await tb(G.fen[k]);if(job!==JOB)return;
+        if(a)tbh++;else{a=await cloud(G.fen[k],dep);if(job!==JOB)return;if(a)hits++}
+        if(!a){a=await search(w,G.fen[k],dep,ms);if(job!==JOB)return}
         G.R[k]=a.length?{sc:a[0].sc,l:a}:{sc:0,l:[]}}
       if(k>0)grade(k-1);
-      $('pb').style.width=(k/n*100)+'%';st.textContent=sp.name+' · '+dn+' · позиция '+k+' из '+n+(hits?' · из облака Lichess: '+hits:'')+' · не сворачивай вкладку';
+      $('pb').style.width=(k/n*100)+'%';st.textContent=sp.name+' · '+dn+' · позиция '+k+' из '+n+(hits?' · из облака Lichess: '+hits:'')+(tbh?' · таблицы 7 фигур: '+tbh:'')+' · не сворачивай вкладку';
       moves();draw(false);
     }
     w.terminate();W=null;unlock();G.done=true;st.textContent=sp.name+' · анализ завершён ('+dn+(hits?', из облака Lichess: '+hits:'')+')';applyBook();summary();
