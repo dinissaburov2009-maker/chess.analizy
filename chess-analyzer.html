@@ -89,30 +89,85 @@ label.btn{display:block}
 @media(min-width:900px){#rev .wrap{flex-direction:row;align-items:flex-start;gap:18px;padding:8px 16px}
 .left{width:min(62vw,calc(100vh - 220px));flex:none}.right{flex:1;min-width:300px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+:root{--line:#44413d}
+header{padding:16px 16px 6px}header b{font-size:18px;letter-spacing:-.3px}
+.hb{background:var(--p);border:1px solid var(--line);color:var(--m);border-radius:20px;padding:7px 13px;font-size:12px;font-weight:700;cursor:pointer}
+.hb:active{background:var(--p2)}
+.card{border-radius:12px;border:1px solid var(--line)}
+#home{max-width:600px;gap:14px;padding:0 14px 16px}
+.hero h1{font-size:28px;margin:4px 0 6px;letter-spacing:-.6px;line-height:1.1}.hero p{font-size:14px;line-height:1.45;color:var(--m);margin:0}
+.tabs{display:flex;gap:4px;background:var(--p);border:1px solid var(--line);border-radius:12px;padding:4px}
+.tabs button{flex:1;background:none;border:0;border-radius:9px;padding:10px 6px;font-weight:700;color:var(--m);cursor:pointer}
+.tabs button.on{background:var(--p2);color:#fff}
+.panel{display:flex;flex-direction:column;gap:10px}
+.fld{display:flex;gap:8px}.fld input{flex:1;min-width:0}
+#home input[type=text],#home textarea{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:15px}
+#home textarea{height:150px;font-size:12px}
+#home input:focus,#home textarea:focus{outline:2px solid var(--g);outline-offset:-1px}
+.seg{display:flex;gap:6px}.seg button{flex:1;background:var(--p);border:1px solid var(--line);color:var(--m);border-radius:10px;padding:10px;font-weight:700;cursor:pointer}
+.seg button.on,.sg.on{border-color:var(--g);background:#2f3a27;color:#fff}
+.btn{border-radius:10px;border:1px solid var(--line);background:var(--p2)}
+.btn:disabled{opacity:.5}
+.btn.big{box-shadow:none;border:0;border-radius:12px;padding:15px;font-size:16px}
+.btn.big:active{transform:none;background:#6fa13f}
+.chip{background:var(--p);border:1px solid var(--line);color:var(--m)}
+#msg{color:#f7c631;font-size:13px}#msg:empty{display:none}
+.gl-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.flt{display:flex;gap:4px}.flt button{background:var(--p);border:1px solid var(--line);color:var(--m);border-radius:16px;padding:5px 11px;font-size:12px;font-weight:700;cursor:pointer}.flt button.on{background:var(--p2);color:#fff}
+.gm{display:block;width:100%;text-align:left;background:var(--p);border:1px solid var(--line);border-radius:12px;padding:12px;color:inherit;cursor:pointer;margin-bottom:8px}
+.gm.sel{border-color:var(--g);box-shadow:0 0 0 1px var(--g) inset;background:#2d3626}
+.gm-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.gm-res{font-size:11px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;padding:3px 9px;border-radius:20px;background:#4a4743}
+.gm-res.rw{background:#81b64c;color:#17220e}.gm-res.rl{background:#ca3431;color:#fff}.gm-res.rd{background:#a7a6a2;color:#1d1c1a}
+.gm-meta{font-size:12px;color:var(--m)}
+.gm-pl{display:flex;align-items:center;gap:8px;padding:2px 0}.gm-pl .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gm-pl .nm.me{font-weight:800;color:#fff}.gm-pl small{color:var(--m);margin-left:auto}
+.sqw,.sqb{width:11px;height:11px;border-radius:3px;border:1px solid #888;flex:none}.sqw{background:#fff}.sqb{background:#262421}
+.gm-op{margin-top:8px;font-size:12px;color:var(--m)}.gm-empty{color:var(--m);padding:14px 0;text-align:center}
+details.set{background:var(--p);border:1px solid var(--line);border-radius:12px}
+details.set summary{padding:14px;font-weight:700;cursor:pointer;list-style:none}details.set summary::-webkit-details-marker{display:none}
+details.set summary::after{content:"+";float:right;color:var(--m)}details.set[open] summary::after{content:"–"}
+.setb{padding:0 14px 14px;display:flex;flex-direction:column;gap:8px}
+.lb{font-size:11px;font-weight:800;color:var(--m);text-transform:uppercase;letter-spacing:.6px;margin-top:6px}
+.sgs{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:6px}.sgs.eng{grid-template-columns:1fr}
+.sg{text-align:left;background:var(--p2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;color:inherit;display:flex;flex-direction:column;gap:2px}
+.sg b{font-size:13px}.sg small{font-size:11px;color:var(--m)}
+.gobar{position:sticky;bottom:0;padding:12px 0 calc(8px + env(safe-area-inset-bottom));background:linear-gradient(rgba(38,36,33,0),var(--bg) 35%);margin-top:4px}
+#ctl button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#ctl button,#ctl2 button{border-radius:10px}
 </style>
 </head>
 <body>
-<header><b>♞ Chess Analyzer</b><button class="ib" id="thm" title="Тема доски">🎨</button><button class="ib" id="snd" title="Звук">🔊</button></header>
+<header><b>Chess Analyzer</b><button class="hb" id="thm">Тема доски</button><button class="hb" id="snd">Звук</button></header>
 
 <section id="home">
-  <h1>Разбор партии на Stockfish</h1>
-  <p>Оценки ходов по правилам Chess.com: блестящий, отличный, лучший, теория, упущение и другие.</p>
-  <textarea id="pgn" placeholder="Вставь PGN сюда…" spellcheck="false"></textarea>
-  <div class="row"><label class="btn">📂 Файл .pgn<input id="file" type="file" accept=".pgn,.txt" hidden></label><button class="btn" id="demo">Пример партии</button></div>
-  <small>Партии из интернета</small>
-  <div class="row"><select id="src" class="nf" style="width:118px"><option value="cc">Chess.com</option><option value="li">Lichess</option></select><input type="text" id="usr" placeholder="Ник игрока" autocapitalize="off"><button class="btn nf" id="cc">Загрузить</button></div>
-  <div class="chips"><button class="chip" data-s="cc" data-u="Hikaru">Hikaru</button><button class="chip" data-s="cc" data-u="MagnusCarlsen">MagnusCarlsen</button><button class="chip" data-s="li" data-u="DrNykterstein">DrNykterstein</button></div>
-  <div class="row"><input type="text" id="lnk" placeholder="Ссылка на партию Lichess"><button class="btn nf" id="lk">Открыть</button></div>
-  <select id="gl" hidden></select>
-  <div class="row">
-    <select id="dep"><option value="12">Быстро · глубина 12</option><option value="16" selected>Стандарт · глубина 16</option><option value="20">Глубоко · глубина 20</option><option value="24">Очень глубоко · 24</option><option value="40">Максимум · 30 сек/позиция</option></select>
+  <div class="hero"><h1>Разбор партии</h1><p>Stockfish, оценки ходов как на Chess.com, экспорт PGN в десяти форматах.</p></div>
+  <div class="tabs" id="tabs"><button class="on" data-t="user">По нику</button><button data-t="pgn">PGN</button><button data-t="link">Ссылка</button></div>
+  <div class="panel" id="t-user">
+    <div class="seg" id="srcseg"><button class="on" data-s="cc">Chess.com</button><button data-s="li">Lichess</button></div>
+    <div class="fld"><input type="text" id="usr" placeholder="Ник игрока" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn" id="cc">Найти</button></div>
+    <div class="chips"><button class="chip" data-s="cc" data-u="Hikaru">Hikaru</button><button class="chip" data-s="cc" data-u="MagnusCarlsen">MagnusCarlsen</button><button class="chip" data-s="li" data-u="DrNykterstein">DrNykterstein</button></div>
   </div>
-  <select id="eng"><option value="lite19">Stockfish 19 Lite · 2 МБ (быстрый старт)</option><option value="full19">Stockfish 19 Полный · 94 МБ (сильнейший)</option><option value="lite18">Stockfish 18 Lite · 7 МБ</option><option value="lite16">Stockfish 16 · запасной, для старых телефонов</option></select>
+  <div class="panel" id="t-pgn" hidden>
+    <textarea id="pgn" placeholder="Вставьте PGN партии сюда" spellcheck="false"></textarea>
+    <div class="fld"><label class="btn" style="flex:1">Загрузить файл .pgn<input id="file" type="file" accept=".pgn,.txt" hidden></label><button class="btn" id="demo" style="flex:1">Пример партии</button></div>
+  </div>
+  <div class="panel" id="t-link" hidden>
+    <div class="fld"><input type="text" id="lnk" placeholder="lichess.org/AbCdEfGh" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn" id="lk">Загрузить</button></div>
+  </div>
   <div id="msg"></div>
-  <button class="btn big" id="go">Анализировать партию</button>
-  <small>Сначала спрашиваем готовые оценки в облаке Lichess, остальное считает Stockfish на телефоне.</small>
-  <input type="text" id="tok" placeholder="Токен Lichess (необязательно) — статистика дебютов по базе" autocapitalize="off">
+  <div id="glist" hidden></div>
+  <details class="set"><summary>Настройки анализа</summary>
+    <div class="setb">
+      <div class="lb">Глубина</div><select id="dep" hidden><option value="12">Быстро · глубина 12</option><option value="16" selected>Стандарт · глубина 16</option><option value="20">Глубоко · глубина 20</option><option value="24">Очень глубоко · глубина 24</option><option value="40">Максимум · 30 сек на позицию</option></select>
+      <div class="lb">Движок</div><select id="eng" hidden><option value="lite19">Stockfish 19 Lite · 2 МБ, быстрый старт</option><option value="full19">Stockfish 19 Полный · 94 МБ, сильнейший</option><option value="lite18">Stockfish 18 Lite · 7 МБ</option><option value="lite16">Stockfish 16 · запасной, для старых телефонов</option></select>
+      <div class="lb">Токен Lichess (необязательно)</div>
+      <input type="text" id="tok" placeholder="Токен для статистики дебютов" autocapitalize="off" autocomplete="off" spellcheck="false">
+      <small>Нужен только для базы партий Lichess под доской. Права при создании токена не требуются.</small>
+    </div>
+  </details>
   <div class="card" id="stat" hidden></div>
+  <div class="gobar"><button class="btn big" id="go">Анализировать партию</button></div>
 </section>
 
 <section id="rev" hidden>
@@ -122,19 +177,19 @@ label.btn{display:block}
     <div class="bw"><div id="bar"><div id="barW"></div><span id="barT"></span></div>
       <div id="board"><div id="sq"></div><div id="hl"></div><svg id="arr" viewBox="0 0 80 80"></svg><div id="bdg"></div></div></div>
     <div class="pl" id="pBot"></div>
-    <div id="ctl"><button id="b0">⏮</button><button id="b1">◀</button><button id="bn">▶</button><button id="b2">⏭</button></div>
-    <div id="ctl2"><button id="bp">▶ Авто</button><button id="be">⚠ Ошибка</button><button id="bh">💡 Подсказка</button><button id="bf">⇅ Флип</button></div>
+    <div id="ctl"><button id="b0" aria-label="В начало"><svg viewBox="0 0 24 24"><path d="M7 6v12"/><path d="M18 6l-8 6 8 6"/></svg></button><button id="b1" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><button id="bn" aria-label="Вперёд"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><button id="b2" aria-label="В конец"><svg viewBox="0 0 24 24"><path d="M17 6v12"/><path d="M6 6l8 6-8 6"/></svg></button></div>
+    <div id="ctl2"><button id="bp">Авто</button><button id="be">К ошибке</button><button id="bh">Подсказка</button><button id="bf">Развернуть</button></div>
   </div>
   <div class="right">
     <div class="card" id="card"></div>
     <div class="card" id="lines"></div>
-    <div class="card"><div id="st"></div><div id="pbw"><div id="pb"></div></div><button class="btn" id="stp" style="margin-top:8px;width:100%">⏹ Остановить разбор и показать итог</button></div>
+    <div class="card"><div id="st"></div><div id="pbw"><div id="pb"></div></div><button class="btn" id="stp" style="margin-top:8px;width:100%">Остановить разбор и показать итог</button></div>
     <div class="card"><svg id="gr" viewBox="0 0 300 64" preserveAspectRatio="none"></svg></div>
     <div class="card" id="sum" hidden></div>
-    <div class="card" id="exp" hidden><b>Экспорт партии</b><select id="xf"><option value="chesscom">PGN · как Chess.com (оценки, часы, комментарии)</option><option value="lichess">PGN · как Lichess (%eval, %clk, NAG, варианты)</option><option value="full">PGN · максимум (всё + лучшие линии)</option><option value="lines">PGN · топ-линии движка на каждом ходу</option><option value="eval">PGN · только %eval (ChessBase, SCID, Arena)</option><option value="nag">PGN · только символы !! ! ?! ? ??</option><option value="clean">PGN · чистый, с заголовками и дебютом</option><option value="json">JSON · все данные хода</option><option value="csv">CSV · таблица ходов</option><option value="fen">FEN · список позиций</option></select><div class="row"><button class="btn" id="xc">📋 Копировать</button><button class="btn" id="xd">⬇ Скачать</button></div><div id="xs"></div></div>
+    <div class="card" id="exp" hidden><b>Экспорт партии</b><select id="xf"><option value="chesscom">PGN · как Chess.com (оценки, часы, комментарии)</option><option value="lichess">PGN · как Lichess (%eval, %clk, NAG, варианты)</option><option value="full">PGN · максимум (всё + лучшие линии)</option><option value="lines">PGN · топ-линии движка на каждом ходу</option><option value="eval">PGN · только %eval (ChessBase, SCID, Arena)</option><option value="nag">PGN · только символы !! ! ?! ? ??</option><option value="clean">PGN · чистый, с заголовками и дебютом</option><option value="json">JSON · все данные хода</option><option value="csv">CSV · таблица ходов</option><option value="fen">FEN · список позиций</option></select><div class="row"><button class="btn" id="xc">Копировать</button><button class="btn" id="xd">Скачать</button></div><div id="xs"></div></div>
     <div class="card" id="xp" hidden></div>
     <div class="card"><div id="mv"></div></div>
-    <button class="btn" id="back">← Другая партия</button>
+    <button class="btn" id="back">Другая партия</button>
   </div>
  </div>
 </section>
@@ -171,29 +226,66 @@ async function getBuf(url,say){
   return b;
 }
 
-/* ---------- партии: файл, Chess.com, Lichess ---------- */
+/* ---------- партии: карточки, файл, Chess.com, Lichess ---------- */
 const msg=t=>$('msg').textContent=t||'';
-const lab=p=>{const g=k=>(p.match(new RegExp('\\['+k+' "([^"]*)"'))||[0,'?'])[1];return g('White')+' — '+g('Black')+' · '+g('Result')+' · '+g('Date')};
-const splitPgn=t=>t.replace(/\r/g,'').split(/\n(?=\[Event ")/).map(s=>s.trim()).filter(s=>s.length>20).map(p=>({pgn:p,l:lab(p)}));
-let GL=[];
-function setGames(a){GL=a;const s=$('gl');s.innerHTML=a.map((g,i)=>`<option value="${i}">${esc(g.l)}</option>`).join('');s.hidden=a.length<2;$('pgn').value=a[0].pgn}
-$('gl').onchange=e=>$('pgn').value=GL[+e.target.value].pgn;
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const a=splitPgn(await f.text());a.length?(setGames(a),msg('Партий в файле: '+a.length)):msg('В файле нет партий')};
+let GL=[],SEL=null,SELI=-1,ME='',FLT='all',TAB='user',SRC='cc';
+const hv=(p,k)=>{const m=p.match(new RegExp('\\['+k+' "([^"]*)"'));return m?m[1]:''};
+const splitPgn=t=>{t=t.replace(/\r/g,'').trim();if(!t)return[];if(t.indexOf('[')<0)return[t];return t.split(/\n\s*\n(?=\[)/).map(x=>x.trim()).filter(x=>x.length>20)};
+function tcl(t){const m=String(t).match(/^(\d+)(?:\+(\d+))?$/);if(!m)return /^\d+\/\d+$/.test(t)?'По переписке':'';const b=+m[1],i=+(m[2]||0);return b>=60?(b/60)+(i?'+'+i:' мин'):b+' с'+(i?' +'+i:'')}
+function opnName(p){let o=hv(p,'Opening');if(!o){const u=hv(p,'ECOUrl');if(u){try{o=decodeURIComponent(u.split('/openings/')[1]||'').replace(/-\d.*$/,'').replace(/-/g,' ')}catch(e){}}}return[hv(p,'ECO'),o].filter(Boolean).join(' · ')}
+function parseG(p){
+  const mt=p.replace(/\{[^}]*\}/g,'').replace(/\[[^\]]*\]/g,''),nums=[...mt.matchAll(/(\d+)\.(?!\d)/g)],d=hv(p,'Date').split('.');
+  return{pgn:p,w:hv(p,'White')||'?',b:hv(p,'Black')||'?',we:hv(p,'WhiteElo'),be:hv(p,'BlackElo'),res:hv(p,'Result')||'*',
+    date:d.length==3&&!isNaN(d[0])?d[2]+'.'+d[1]+'.'+d[0]:'',tc:tcl(hv(p,'TimeControl')),n:nums.length?+nums[nums.length-1][1]:0,op:opnName(p)}
+}
+function outcome(g){if(!ME)return null;const w=g.w.toLowerCase()==ME,b=g.b.toLowerCase()==ME;if(!w&&!b)return null;
+  return g.res=='1/2-1/2'?'d':g.res=='1-0'?(w?'w':'l'):g.res=='0-1'?(b?'w':'l'):null}
+function renderList(){
+  const box=$('glist');if(!GL.length){box.hidden=true;return}
+  const RN={w:'Победа',l:'Поражение',d:'Ничья'},rows=GL.map((g,i)=>({g,i,r:outcome(g)})).filter(x=>FLT=='all'||x.r==FLT);
+  box.hidden=false;
+  box.innerHTML=`<div class="gl-h"><b>Партии: ${GL.length}</b>${ME?`<div class="flt">${[['all','Все'],['w','Победы'],['l','Поражения'],['d','Ничьи']].map(([k,t])=>`<button data-f="${k}" class="${FLT==k?'on':''}">${t}</button>`).join('')}</div>`:''}</div>`
+  +(rows.length?rows.map(({g,i,r})=>{const wm=ME&&g.w.toLowerCase()==ME,bm=ME&&g.b.toLowerCase()==ME;
+    return `<button class="gm${i==SELI?' sel':''}" data-g="${i}"><div class="gm-top"><span class="gm-res r${r||'n'}">${r?RN[r]:esc(g.res)}</span><span class="gm-meta">${[g.tc,g.n?g.n+' ход.':'',g.date].filter(Boolean).join(' · ')}</span></div>
+    <div class="gm-pl"><i class="sqw"></i><span class="nm${wm?' me':''}">${esc(g.w)}</span><small>${esc(g.we)}</small></div>
+    <div class="gm-pl"><i class="sqb"></i><span class="nm${bm?' me':''}">${esc(g.b)}</span><small>${esc(g.be)}</small></div>
+    ${g.op?`<div class="gm-op">${esc(g.op)}</div>`:''}</button>`}).join(''):'<div class="gm-empty">Нет партий с таким результатом</div>');
+}
+$('glist').onclick=e=>{
+  const f=e.target.closest('[data-f]');if(f){FLT=f.dataset.f;renderList();return}
+  const c=e.target.closest('[data-g]');if(c){SELI=+c.dataset.g;SEL=GL[SELI].pgn;renderList();updGo()}
+};
+function setGames(arr,me){GL=arr.map(parseG);ME=me||'';FLT='all';SEL=null;SELI=-1;if(GL.length==1){SELI=0;SEL=GL[0].pgn}renderList();updGo()}
+function updGo(){$('go').textContent=SEL?'Анализировать выбранную партию':'Анализировать партию'}
+function pickSrc(){const t=$('pgn').value.trim();return TAB=='pgn'&&t?t:(SEL||t||null)}
+function setTab(t){TAB=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));['user','pgn','link'].forEach(k=>$('t-'+k).hidden=k!=t);msg('')}
+$('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)setTab(b.dataset.t)};
+function setSrc(v){SRC=v;document.querySelectorAll('#srcseg button').forEach(b=>b.classList.toggle('on',b.dataset.s==v))}
+$('srcseg').onclick=e=>{const b=e.target.closest('[data-s]');if(b)setSrc(b.dataset.s)};
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const a=splitPgn(await f.text());e.target.value='';if(!a.length)return msg('В файле нет партий.');setGames(a,'');msg('')};
 $('demo').onclick=()=>{$('pgn').value=DEMO;msg('')};
 async function loadUser(src,u){
-  if(!u)return msg('Введи ник игрока.');msg('Загружаю партии…');
+  u=u.trim();if(!u)return msg('Введите ник игрока.');msg('Загружаю партии…');$('cc').disabled=true;
   try{let a=[];
-    if(src=='cc'){const ar=(await(await fetch('https://api.chess.com/pub/player/'+encodeURIComponent(u.toLowerCase())+'/games/archives')).json()).archives;
-      let g=[];for(let k=ar.length-1;k>=0&&g.length<30;k--)g=g.concat(((await(await fetch(ar[k])).json()).games||[]).reverse());
-      a=g.filter(x=>x.pgn).slice(0,30).map(x=>({pgn:x.pgn,l:lab(x.pgn)}))}
-    else{const r=await fetch('https://lichess.org/api/games/user/'+encodeURIComponent(u)+'?max=30&tags=true&clocks=true&evals=false&opening=true');if(!r.ok)throw 0;a=splitPgn(await r.text())}
-    if(!a.length)throw 0;setGames(a);msg('Найдено партий: '+a.length)}
-  catch(e){msg('Не удалось загрузить партии. Проверь ник и интернет.')}
+    if(src=='cc'){const r0=await fetch('https://api.chess.com/pub/player/'+encodeURIComponent(u.toLowerCase())+'/games/archives');
+      if(r0.status==404)return msg('Игрок не найден на Chess.com.');if(!r0.ok)throw 0;
+      const ar=(await r0.json()).archives||[];let g=[];
+      for(let k=ar.length-1;k>=0&&g.length<30;k--){const r=await fetch(ar[k]);if(!r.ok)continue;g=g.concat(((await r.json()).games||[]).reverse())}
+      a=g.filter(x=>x.pgn).slice(0,30).map(x=>x.pgn)}
+    else{const r=await fetch('https://lichess.org/api/games/user/'+encodeURIComponent(u)+'?max=30&tags=true&clocks=true&evals=false&opening=true');
+      if(r.status==404)return msg('Игрок не найден на Lichess.');if(!r.ok)throw 0;a=splitPgn(await r.text())}
+    if(!a.length)return msg('У игрока нет партий.');
+    localStorage.setItem('ca_src',src);localStorage.setItem('ca_usr',u);setGames(a,u.toLowerCase());msg('')}
+  catch(e){msg('Не удалось загрузить партии. Проверьте ник и интернет.')}
+  finally{$('cc').disabled=false}
 }
-$('cc').onclick=()=>loadUser($('src').value,$('usr').value.trim());
-document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{$('src').value=b.dataset.s;$('usr').value=b.dataset.u;loadUser(b.dataset.s,b.dataset.u)});
+$('cc').onclick=()=>loadUser(SRC,$('usr').value);
+$('usr').onkeydown=e=>{if(e.key=='Enter')$('cc').click()};
+document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{setSrc(b.dataset.s);$('usr').value=b.dataset.u;loadUser(b.dataset.s,b.dataset.u)});
 $('lk').onclick=async()=>{const m=$('lnk').value.match(/lichess\.org\/(?:game\/export\/)?([A-Za-z0-9]{8})/);if(!m)return msg('Нужна ссылка вида lichess.org/AbCdEfGh');msg('Загружаю партию…');
-  try{const r=await fetch('https://lichess.org/game/export/'+m[1]+'?clocks=true&evals=false');if(!r.ok)throw 0;const t=(await r.text()).trim();setGames([{pgn:t,l:lab(t)}]);msg('Партия загружена')}catch(e){msg('Не удалось загрузить партию Lichess.')}};
+  try{const r=await fetch('https://lichess.org/game/export/'+m[1]+'?clocks=true&evals=false');if(!r.ok)throw 0;setGames([(await r.text()).trim()],'');msg('')}catch(e){msg('Не удалось загрузить партию Lichess.')}};
+$('lnk').onkeydown=e=>{if(e.key=='Enter')$('lk').click()};
+setSrc(localStorage.getItem('ca_src')||'cc');$('usr').value=localStorage.getItem('ca_usr')||'';
 
 /* ---------- дебютная книга (Lichess chess-openings, CC0) ---------- */
 const BK={pre:new Set(),nm:new Map(),en:new Map(),epd:new Map(),ok:false};
@@ -446,7 +538,7 @@ function rate(a){if(a<=RT[0][0])return RT[0][1];for(let i=1;i<RT.length;i++)if(a
 function extra(w,b){
   let h=`<div class="acc" style="margin-top:8px"><div><b>${rate(w.acc)}</b><small>Оценка игры белых ≈</small></div><div><b>${rate(b.acc)}</b><small>Оценка игры чёрных ≈</small></div></div>`;
   const P=c=>[0,1,2].map(p=>{const a=G.A.filter((x,k)=>x&&G.mv[k].color==c&&phase(k)==p);return a.length?(a.reduce((s,x)=>s+x.acc,0)/a.length).toFixed(0):'—'}),pw=P('w'),pb=P('b');
-  h+='<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Точность по фазам</div><div class="ph"><span></span><span>⚪</span><span>⚫</span></div>'+PH.map((n,p)=>`<div class="ph"><span>${n}</span><span>${pw[p]}</span><span>${pb[p]}</span></div>`).join('');
+  h+='<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Точность по фазам</div><div class="ph"><span></span><span>Бел.</span><span>Чёрн.</span></div>'+PH.map((n,p)=>`<div class="ph"><span>${n}</span><span>${pw[p]}</span><span>${pb[p]}</span></div>`).join('');
   const all=G.A.map((a,k)=>[k,a]).filter(x=>x[1]),er=all.filter(x=>['blunder','mistake','miss'].includes(x[1].c)).sort((x,y)=>y[1].loss-x[1].loss).slice(0,4),
     km=er.concat(all.filter(x=>x[1].c=='brilliant').slice(0,2)).sort((x,y)=>x[0]-y[0]);
   if(km.length)h+='<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Ключевые моменты (нажми, чтобы перейти)</div>'+km.map(([k,a])=>{const m=G.mv[k];
@@ -512,7 +604,7 @@ function tmHtml(){const sp=spent();if(!sp)return '';
   sp.forEach((v,j)=>{if(v==null)return;const a=G.A[j],err=a&&BAD.includes(a.c),h=Math.max(1,v/mx*Hh);if(err&&v<=3)fast++;if(!slow||v>slow[1])slow=[j,v];
     bars+=`<rect data-i="${j+1}" x="${(j*bw).toFixed(1)}" y="${(Hh-h).toFixed(1)}" width="${Math.max(1,bw-.6).toFixed(1)}" height="${h.toFixed(1)}" fill="${err?'#ca3431':G.mv[j].color=='w'?'#eee':'#8a8782'}"/>`});
   const av=c=>{const a=sp.filter((x,j)=>x!=null&&G.mv[j].color==c);return a.length?(a.reduce((s,x)=>s+x,0)/a.length).toFixed(1):'—'};
-  return `<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Время на ходы (красные — ошибки)</div><svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" style="width:100%;height:60px;background:#403d39;border-radius:6px;cursor:pointer">${bars}</svg><div class="cs" style="margin-top:4px">Среднее на ход: ⚪ ${av('w')} с · ⚫ ${av('b')} с${slow?' · дольше всего: ход '+((slow[0]>>1)+1)+' ('+Math.round(slow[1])+' с)':''}${fast?' · ошибок быстрее 3 с: '+fast:''}</div>`}
+  return `<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Время на ходы (красные — ошибки)</div><svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" style="width:100%;height:60px;background:#403d39;border-radius:6px;cursor:pointer">${bars}</svg><div class="cs" style="margin-top:4px">Среднее на ход: белые ${av('w')} с · чёрные ${av('b')} с${slow?' · дольше всего: ход '+((slow[0]>>1)+1)+' ('+Math.round(slow[1])+' с)':''}${fast?' · ошибок быстрее 3 с: '+fast:''}</div>`}
 /* ---------- 5. история и личная статистика (хранится только в браузере) ---------- */
 const hist=()=>{try{return JSON.parse(localStorage.getItem('ca_h')||'[]')}catch(e){return[]}};
 function saveHist(){try{
@@ -533,7 +625,7 @@ function renderStat(sel){
   box.hidden=false;
   box.innerHTML=`<b>Моя статистика</b> <select id="sp" style="width:auto;margin-left:6px">${names.map(x=>`<option${x==me?' selected':''}>${esc(x)}</option>`).join('')}</select>
   <div class="acc" style="margin-top:8px"><div><b>${gs.length}</b><small>партий · ${cc(1)}/${cc(.5)}/${cc(0)}</small></div><div><b>${f1(av(accs))}</b><small>ср. точность${tr!=null?' ('+(tr>=0?'+':'')+tr.toFixed(1)+' за 10 партий)':''}</small></div></div>`
-  +PH.map((n,i)=>`<div class="ph" style="grid-template-columns:1fr 50px"><span>${n}${wk==n?' ⚠ слабая фаза':''}</span><span>${f1(phs[i])}</span></div>`).join('')
+  +PH.map((n,i)=>`<div class="ph" style="grid-template-columns:1fr 50px"><span>${n}${wk==n?' · слабая фаза':''}</span><span>${f1(phs[i])}</span></div>`).join('')
   +Object.keys(ER).map(k=>`<div class="ph" style="grid-template-columns:1fr 50px"><span>${ER[k]} за партию</span><span>${f1(av(gs.map(x=>x.e[k]||0)))}</span></div>`).join('')
   +'<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Частые дебюты (партий · точность)</div>'+top.map(([o,a])=>`<div class="ph" style="grid-template-columns:1fr 60px"><span>${esc(o)}</span><span>${a.length} · ${f1(av(a))}</span></div>`).join('')
   +'<button class="btn" id="hc" style="margin-top:8px;width:100%">Очистить историю</button>';
@@ -568,18 +660,18 @@ function gacc(c){
 $('stp').onclick=()=>{if(G)G.stop=1;$('stp').textContent='Останавливаю…'};
 function go(k){if(!G)return;k=Math.max(0,Math.min(G.mv.length,k));if(k===G.i)return;const an=Math.abs(k-G.i)===1;G.i=k;draw(an);
   if(an&&k>0){const s=G.mv[k-1].san;tone(/[#+]/.test(s)?880:s.includes('x')?330:520)}}
-function stopPlay(){clearInterval(timer);timer=null;$('bp').textContent='▶ Авто'}
+function stopPlay(){clearInterval(timer);timer=null;$('bp').textContent='Авто'}
 $('bn').onclick=()=>{stopPlay();go(G.i+1)};
 $('be').onclick=()=>{stopPlay();const n=G.mv.length,bad=['mistake','miss','blunder'];for(let d=1;d<=n;d++){const k=(G.i+d-1)%n+1,a=G.A[k-1];if(a&&bad.includes(a.c)){G.i=-1;return go(k)}}};
 $('bh').onclick=()=>{hint=!hint;$('bh').classList.toggle('on',hint);draw(false)};
 (()=>{let x0=0;const b=$('board');b.addEventListener('touchstart',e=>{x0=e.touches[0].clientX},{passive:true});b.addEventListener('touchend',e=>{const d=e.changedTouches[0].clientX-x0;if(Math.abs(d)>40){stopPlay();go(G.i+(d<0?1:-1))}})})();
 $('b0').onclick=()=>{stopPlay();go(0)};$('b1').onclick=()=>{stopPlay();go(G.i-1)};$('b2').onclick=()=>{stopPlay();go(G.mv.length)};
-$('bp').onclick=()=>{if(timer)return stopPlay();if(G.i>=G.mv.length)go(0);$('bp').textContent='⏸ Стоп';timer=setInterval(()=>{if(G.i>=G.mv.length)return stopPlay();go(G.i+1)},900)};
+$('bp').onclick=()=>{if(timer)return stopPlay();if(G.i>=G.mv.length)go(0);$('bp').textContent='Пауза';timer=setInterval(()=>{if(G.i>=G.mv.length)return stopPlay();go(G.i+1)},900)};
 $('bf').onclick=()=>{G.fl=!G.fl;buildSq();els.forEach(o=>place(o,o.sq));draw(false)};
 $('mv').onclick=e=>{const s=e.target.closest('[data-i]');if(s){stopPlay();go(+s.dataset.i)}};
 $('gr').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();stopPlay();go(Math.round((e.clientX-r.left)/r.width*G.mv.length))};
 $('thm').onclick=()=>{th=(th+1)%THEMES.length;document.documentElement.style.setProperty('--l',THEMES[th][0]);document.documentElement.style.setProperty('--d',THEMES[th][1])};
-$('snd').onclick=()=>{sndOn=!sndOn;$('snd').textContent=sndOn?'🔊':'🔇'};
+$('snd').onclick=()=>{sndOn=!sndOn;$('snd').textContent=sndOn?'Звук':'Без звука'};
 document.addEventListener('keydown',e=>{if(!G||$('rev').hidden||/TEXTAREA|INPUT/.test(e.target.tagName))return;
   if(e.key=='ArrowLeft')go(G.i-1);else if(e.key=='ArrowRight')go(G.i+1);else if(e.key=='Home')go(0);else if(e.key=='End')go(G.mv.length);else if(e.key=='f')$('bf').click()});
 $('back').onclick=()=>{JOB++;stopPlay();if(W){W.terminate();W=null}unlock();G=null;$('rev').hidden=true;$('home').hidden=false;renderStat()};
@@ -588,14 +680,14 @@ $('back').onclick=()=>{JOB++;stopPlay();if(W){W.terminate();W=null}unlock();G=nu
 async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
 function unlock(){try{wl&&wl.release()}catch(e){}wl=null}
 $('go').onclick=()=>{
-  const txt=$('pgn').value.replace(/\r/g,'').trim(),c=new Chess();
-  if(!txt||!c.load_pgn(txt,{sloppy:true}))return msg('Не удалось прочитать PGN. Проверь текст партии.');
+  const txt=(pickSrc()||'').replace(/\r/g,'').trim(),c=new Chess();
+  if(!txt)return msg('Выберите партию из списка или вставьте PGN.');if(!c.load_pgn(txt,{sloppy:true}))return msg('Не удалось прочитать PGN. Проверьте текст партии.');
   const mv=c.history({verbose:true});if(!mv.length)return msg('В партии нет ходов.');
   const hd=c.header(),p=new Chess(hd.FEN||undefined),fen=[p.fen()];
   mv.forEach(m=>{p.move({from:m.from,to:m.to,promotion:m.promotion});fen.push(p.fen())});
   const ck=[...txt.matchAll(/\[%clk\s+([\d:.]+)\]/g)].map(x=>x[1]),job=++JOB;G={clk:ck.length==mv.length?ck:null,mv,fen,hd,R:[],A:[],i:0,fl:false,bk:[],opn:[],acc:null,done:false};cloudOff=false;
   els.forEach(o=>o.el.remove());els=[];msg('');
-  $('home').hidden=true;$('rev').hidden=false;$('sum').hidden=true;$('exp').hidden=true;$('stp').hidden=false;$('stp').textContent='⏹ Остановить разбор и показать итог';$('pb').style.width='0';
+  $('home').hidden=true;$('rev').hidden=false;$('sum').hidden=true;$('exp').hidden=true;$('stp').hidden=false;$('stp').textContent='Остановить разбор и показать итог';$('pb').style.width='0';
   buildSq();applyBook();moves();draw(false);run(job);
 };
 async function run(job){
@@ -634,6 +726,10 @@ async function run(job){
     if(w)w.terminate();W=null;unlock();G.done=true;$('stp').hidden=true;st.textContent=sp.name+(G.stop?' · остановлен вручную (':' · анализ завершён (')+dn+(hits?', из облака Lichess: '+hits:'')+')';applyBook();summary();if(!G.stop)saveHist();
   }catch(e){unlock();$('stp').hidden=true;if(job===JOB)st.textContent='Разбор остановлен: '+(ERR.length?ERR.slice(0,3).join(' | '):String(e&&e.message||e))}
 }
+function seg(id){const sl=$(id),b=document.createElement('div');b.className='sgs '+id;sl.after(b);
+  const draw=()=>{b.innerHTML=[...sl.options].map(o=>{const p=o.text.split(' · '),a=p.shift();return `<button type="button" class="sg${o.value==sl.value?' on':''}" data-v="${o.value}"><b>${esc(a)}</b><small>${esc(p.join(' · '))}</small></button>`}).join('')};
+  b.onclick=e=>{const x=e.target.closest('[data-v]');if(!x)return;sl.value=x.dataset.v;sl.dispatchEvent(new Event('change'));draw()};draw()}
+seg('dep');seg('eng');
 renderStat();
 </script>
 </body>
