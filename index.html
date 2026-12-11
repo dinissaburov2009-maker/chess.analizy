@@ -138,13 +138,32 @@ details.set summary::after{content:"+";float:right;color:var(--m)}details.set[op
 [hidden]{display:none!important}
 #ctl3{display:flex;gap:6px}#ctl3 button{flex:1;background:var(--p2);border:0;border-radius:10px;height:44px;font-size:13px;font-weight:700;padding:0 2px;cursor:pointer;color:#fff}#ctl3 button:active{background:#5a5651}
 #pr{position:absolute;inset:0;z-index:6;background:#000b;display:flex;align-items:center;justify-content:center;gap:2.5%}#pr button{width:20%;aspect-ratio:1;border:0;border-radius:12px;background:#f0efe9;padding:2%;cursor:pointer}#pr img{width:100%;height:100%;display:block}
+
+.mp{display:flex;flex-direction:column;gap:14px}
+.ocfg{display:flex;flex-direction:column;gap:10px}
+.ocfg>b,#s-strbox b{font-size:15px}
+.fl2{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;color:var(--m)}
+.fl2 span{display:flex;align-items:center;gap:6px}
+.fl2 select{font-size:15px;font-weight:600;color:#fff;padding:11px 10px}
+.ck{display:flex;gap:8px;align-items:flex-start;color:var(--m);font-size:13px;line-height:1.35}.ck input{margin-top:2px}
+#opv{font-size:13px;line-height:1.5;color:#cfcdc8;background:var(--bg);border-radius:8px;padding:9px 11px}#opv b{color:#fff}#opv small{color:var(--m);font-size:12px}
+#s-strbox{display:flex;flex-direction:column;gap:10px}#s-strbox input[type=range]{width:100%;accent-color:var(--g)}
+#elov{font-weight:800;color:var(--g)}
+.chip.on{border-color:var(--g);background:#2f3a27;color:#fff}
+#s-mode-h{display:block;margin-top:6px}
+#ocard{display:flex;flex-direction:column;gap:8px}
+.opr{display:flex;gap:9px;align-items:flex-start;font-size:13px}.opr i{width:9px;height:9px;border-radius:50%;margin-top:5px;flex:none}.opr small{color:var(--m);font-size:12px}
+#ctl3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#ctl3 button{height:46px;font-size:13px}
+#ctl3 .dg{background:#4a2f2e}
 </style>
 </head>
 <body>
 <header><b>Chess Analyzer</b><button class="hb" id="thm">Тема доски</button><button class="hb" id="snd">Звук</button></header>
 
 <section id="home">
-  <div class="hero"><h1>Разбор партии</h1><p>Stockfish, оценки ходов как на Chess.com, экспорт PGN в десяти форматах.</p></div>
+  <div class="hero"><h1>Шахматы со Stockfish</h1><p>Разбор партий с оценками как на Chess.com и игра против движка: свой дебют, настоящее ограничение силы.</p></div>
+  <div class="tabs" id="mtabs"><button class="on" data-m="an">Разбор партии</button><button data-m="play">Играть</button></div>
+  <div id="m-an" class="mp">
   <div class="tabs" id="tabs"><button class="on" data-t="user">По нику</button><button data-t="pgn">PGN</button><button data-t="link">Ссылка</button></div>
   <div class="panel" id="t-user">
     <div class="seg" id="srcseg"><button class="on" data-s="cc">Chess.com</button><button data-s="li">Lichess</button></div>
@@ -170,9 +189,28 @@ details.set summary::after{content:"+";float:right;color:var(--m)}details.set[op
   </details>
   <div hidden><select id="dep"><option value="32" selected>Авто</option></select><select id="eng"><option value="lite19" selected>Stockfish 19 Lite</option></select></div>
   <div class="card" id="stat" hidden></div>
-  <div style="padding:0 0 8px"><button class="btn" id="pl" style="width:100%;padding:14px">Играть за обе стороны</button></div>
   <label style="display:block;padding:0 0 8px"><input type="checkbox" id="full"> Точный разбор (первый раз скачает 100 МБ)</label>
   <div class="gobar"><button class="btn big" id="go">Анализировать партию</button></div>
+  </div>
+  <div id="m-play" class="mp" hidden>
+    <div><div class="lb">Режим</div>
+      <div class="seg" id="s-mode"><button data-v="eng">Против движка</button><button data-v="two">За обе стороны</button></div>
+      <small id="s-mode-h"></small></div>
+    <div id="s-sidebox"><div class="lb">Ваш цвет</div>
+      <div class="seg" id="s-side"><button data-v="w">♔ Белые</button><button data-v="b">♚ Чёрные</button><button data-v="r">🎲 Случайно</button></div></div>
+    <div class="card ocfg"><b>Дебюты</b>
+      <small>Выберите заранее для обеих сторон. В партии фиолетовая стрелка покажет следующий ход вашей линии, а движок ответит по своей.</small>
+      <label class="fl2"><span><i class="sqw"></i>Белые играют</span><select id="ow"></select></label>
+      <label class="fl2"><span><i class="sqb"></i>Чёрные играют</span><select id="ob"></select></label>
+      <div id="opv"></div>
+      <label class="ck" id="oas-w"><input type="checkbox" id="oas"><span>Если у движка нет своего дебюта, он ходит по линии моего (чтобы мой дебют состоялся)</span></label>
+    </div>
+    <div class="card" id="s-strbox"><div class="gl-h" style="margin:0"><b>Сила движка</b><span id="elov"></span></div>
+      <input type="range" id="elo" min="1320" max="3190" step="10">
+      <div class="chips" id="s-elo"></div>
+      <small id="elon"></small></div>
+    <div class="gobar"><button class="btn big" id="pgo">Начать партию</button></div>
+  </div>
 </section>
 
 <section id="rev" hidden>
@@ -184,14 +222,10 @@ details.set summary::after{content:"+";float:right;color:var(--m)}details.set[op
     <div class="pl" id="pBot"></div>
     <div id="ctl"><button id="b0" aria-label="В начало"><svg viewBox="0 0 24 24"><path d="M7 6v12"/><path d="M18 6l-8 6 8 6"/></svg></button><button id="b1" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><button id="bn" aria-label="Вперёд"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><button id="b2" aria-label="В конец"><svg viewBox="0 0 24 24"><path d="M17 6v12"/><path d="M6 6l8 6-8 6"/></svg></button></div>
     <div id="ctl2"><button id="bp">Авто</button><button id="be">К ошибке</button><button id="bh">Подсказка</button><button id="bf">Развернуть</button></div>
-    <div id="popt" hidden style="display:grid;gap:6px;margin:6px 0">
-      <select id="pelo"><option value="0">Ходы: сильнейшие</option><option value="600">Уровень ~600</option><option value="800">Уровень ~800</option><option value="1000">Уровень ~1000</option><option value="1200">Уровень ~1200</option><option value="1500">Уровень ~1500</option><option value="1800">Уровень ~1800</option></select>
-      <select id="pside"><option value="">Подсказки: обеим сторонам</option><option value="w">Только белым</option><option value="b">Только чёрным</option></select>
-      <select id="popn"></select>
-    </div>
-    <div id="ctl3" hidden><button id="pu">Отменить ход</button><button id="pn">Новая</button><button id="pa">Разобрать</button><button id="pc">PGN</button></div>
+    <div id="ctl3" hidden><button id="pu">↶ Отменить ход</button><button id="ps" class="dg">⚑ Сдаться</button><button id="prm">⇄ Реванш</button><button id="pa">Разобрать</button><button id="pc">Копировать PGN</button><button id="pn">⚙ Настройки</button></div>
   </div>
   <div class="right">
+    <div class="card" id="ocard" hidden></div>
     <div class="card" id="card"></div>
     <div class="card" id="lines"></div>
     <div class="card"><div id="st"></div><div id="pbw"><div id="pb"></div></div><button class="btn" id="stp" style="margin-top:8px;width:100%">Остановить разбор и показать итог</button></div>
@@ -777,62 +811,134 @@ function seg(id){const sl=$(id),b=document.createElement('div');b.className='sgs
   const draw=()=>{b.innerHTML=[...sl.options].map(o=>{const p=o.text.split(' · '),a=p.shift();return `<button type="button" class="sg${o.value==sl.value?' on':''}" data-v="${o.value}"><b>${esc(a)}</b><small>${esc(p.join(' · '))}</small></button>`}).join('')};
   b.onclick=e=>{const x=e.target.closest('[data-v]');if(!x)return;sl.value=x.dataset.v;sl.dispatchEvent(new Event('change'));draw()};draw()}
 
-/* ---------- игра за обе стороны + живые подсказки движка ---------- */
+/* ---------- игра: режимы, дебютные репертуары, соперник-движок ---------- */
+const OPN=[
+['Итальянская партия','w','e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O'],
+['Испанская партия (Руй Лопес)','w','e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O'],
+['Шотландская партия','w','e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4 Ba6'],
+['Венская партия','w','e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3 Be7 d4 O-O Bd3 f5'],
+['Королевский гамбит','w','e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5 Nf6 Bc4 d5 exd5 Bd6'],
+['Ферзевый гамбит','w','d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 Nbd7'],
+['Лондонская система','w','d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6 Bg3 O-O'],
+['Каталонское начало','w','d4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O O-O dxc4 Qc2 a6'],
+['Английское начало','w','c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6 O-O Be7'],
+['Начало Рети','w','Nf3 d5 g3 Nf6 Bg2 e6 O-O Be7 d3 O-O Nbd2 c5 e4 Nc6'],
+['Сицилианская: Найдорф','b','e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7'],
+['Сицилианская: Дракон','b','e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6'],
+['Французская защита','b','e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7 f4 O-O Nf3 c5'],
+['Защита Каро-Канн','b','e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7'],
+['Защита Пирца','b','e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7 Be2 O-O O-O c6'],
+['Скандинавская защита','b','e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6 Bc4 Bf5'],
+['Русская партия (Петров)','b','e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3 Nc6 O-O Be7 c4 Nb4'],
+['Берлинская защита','b','e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8+ Kxd8'],
+['Ферзевый гамбит: отказанный','b','d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6'],
+['Ферзевый гамбит: принятый','b','d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6'],
+['Славянская защита','b','d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4'],
+['Староиндийская защита','b','d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7'],
+['Защита Нимцовича','b','d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6 a3 Bxc3 bxc3 dxc4 Bxc4 Qc7'],
+['Защита Грюнфельда','b','d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Be3 Qa5 Qd2 O-O'],
+].map(([n,s,l])=>({n,s,l:l.split(' ').map(x=>x.replace(/[+#]/g,''))}));
+const PC=Object.assign({mode:'eng',side:'w',ow:'',ob:'',assist:true,elo:1600},(()=>{try{return JSON.parse(localStorage.getItem('ca_pc')||'{}')}catch(e){return{}}})());
+const savePC=()=>{try{localStorage.setItem('ca_pc',JSON.stringify(PC))}catch(e){}};
+const opOf=s=>{const v=s=='w'?PC.ow:PC.ob,o=v===''||v==null?null:OPN[+v];return o&&o.s==s?o:null};
+const effLine=(s,me,eng)=>opOf(s)||(eng&&PC.assist&&me&&me!=s?opOf(me):null); // у движка нет своего дебюта — подыгрываем линии игрока
+const ply=k=>((k>>1)+1)+(k%2?'…':'.');
+const fmtLine=m=>m.map((x,j)=>(j%2?'':((j>>1)+1)+'.')+x).join(' ');
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const eloMs=e=>e?Math.round(Math.min(2200,250+(e-1320)*.9)):1500; // та же формула в tools/elo-check.js
 let PS={sel:null,legal:[],promo:null};
-const LV={w:null,sp:null,seq:0,gen:0,init:null,t:0};
+const LV={w:null,sp:null,caps:null,seq:0,gen:0,init:null,on:null,busy:false};
+const lineFor=s=>effLine(s,G.me,G.mode=='eng');
+const sideOk=()=>!G||G.mode!='eng'||new Chess(G.fen[G.i]).turn()==G.me;
+const gOver=()=>!!G.resign||new Chess(G.fen[G.mv.length]).game_over();
+const engName=()=>!G.elo?'Stockfish · максимум':(LV.caps&&!LV.caps.lim)?'Stockfish · максимум (ограничение недоступно)':'Stockfish · '+G.elo;
+function engLabel(){const c=LV.caps,n=LV.sp?LV.sp.name:'Stockfish';
+  if(!G||G.mode!='eng')return n;if(!G.elo)return n+' · соперник без ограничения силы';
+  return c&&c.lim?n+' · соперник: UCI_Elo '+Math.max(c.min,Math.min(c.max,G.elo))+' ✓ ограничение подтверждено движком (его диапазон '+c.min+'–'+c.max+')'
+    :n+' · ⚠ эта сборка не умеет ограничивать силу, соперник играет на максимуме'}
+
 function setMode(play){
-  $('ctl3').hidden=!play;$('popt').hidden=!play;$('popt').style.display=play?'grid':'none';$('be').hidden=play;$('bp').hidden=play;
+  $('ctl3').hidden=!play;$('ocard').hidden=!play;$('be').hidden=play;$('bp').hidden=play;
   $('pbw').style.display=play?'none':'';$('stp').hidden=play;$('gr').parentNode.hidden=play;
-  $('back').textContent=play?'На главную':'Другая партия';$('bh').textContent=play?'Движок':'Подсказка';
+  $('back').textContent=play?'На главную':'Другая партия';$('bh').textContent=play?'Подсказки':'Подсказка';
   if(play){$('sum').hidden=true;$('exp').hidden=true;$('xp').hidden=true}
 }
-function lvKill(){LV.seq++;LV.gen++;clearTimeout(LV.t);LV.t=0;if(LV.w){try{LV.w.terminate()}catch(e){}}LV.w=null;LV.init=null}
-function lvStop(){LV.seq++;clearTimeout(LV.t);LV.t=0;if(LV.w){LV.w.onmessage=null;LV.w.postMessage('stop')}}
+/* движок: один воркер на всё. Соперник играет с UCI_LimitStrength/UCI_Elo, подсказки — всегда на полной силе */
+function lvKill(){LV.seq++;LV.gen++;LV.on=null;LV.busy=false;if(LV.w){try{LV.w.terminate()}catch(e){}}LV.w=null;LV.init=null;LV.caps=null}
+function lvStop(){LV.seq++;LV.on=null;if(G)G.think=null;if(LV.w&&LV.busy)LV.w.postMessage('stop')}
 async function lvEnsure(){
   if(LV.w)return true;
   if(!LV.init){const tok=++LV.gen;LV.init=(async()=>{
     try{const sp=await spawn('lite19',(b,t)=>{$('st').textContent='Загрузка движка… '+(b/1048576).toFixed(1)+(t?' из '+(t/1048576).toFixed(1):'')+' МБ'});
       if(tok!==LV.gen){sp.w.terminate();return false}
-      const w=sp.w;await cmd(w,'uci','uciok');
+      const w=sp.w,o=await new Promise(res=>{const a=[];w.onmessage=e=>{const l=String(e.data);if(l.startsWith('option'))a.push(l);else if(l.startsWith('uciok'))res(a)};w.postMessage('uci')}),
+        em=(o.find(l=>/name UCI_Elo /.test(l))||'').match(/min (\d+) max (\d+)/);
       w.postMessage('setoption name Hash value '+(sp.threads?(MOB?64:128):(MOB?16:32)));
       if(sp.threads)w.postMessage('setoption name Threads value '+sp.threads);
       w.postMessage('setoption name MultiPV value 3');await cmd(w,'isready','readyok');
       if(tok!==LV.gen){w.terminate();return false}
+      w.onmessage=e=>{const l=String(e.data);if(l.startsWith('bestmove'))LV.busy=false;if(LV.on)LV.on(l)};
+      LV.caps={lim:o.some(l=>/name UCI_LimitStrength /.test(l))&&!!em,min:em?+em[1]:1320,max:em?+em[2]:3190}; // возможности берём из ответа самого движка
       LV.w=w;LV.sp=sp;return true}
     catch(e){LV.init=null;$('st').textContent='Движок не загрузился: '+(ERR.length?ERR.slice(0,2).join(' | '):String(e&&e.message||e));return false}})()}
   return LV.init;
 }
-async function lvGo(fen){
-  const id=++LV.seq;clearTimeout(LV.t);LV.t=0;
-  if(new Chess(fen).game_over()){if(LV.w){LV.w.onmessage=null;LV.w.postMessage('stop')}if(G&&G.play)G.R[G.i]=null;pdraw(false);return}
-  if(!await lvEnsure()||id!==LV.seq||!LV.w)return;
-  const w=LV.w,tw=fen.split(' ')[1]=='w'?1:-1,lines=[],elo=+$('pelo').value,need=elo?99:Math.min(3,new Chess(fen).moves().length);let early=false;
-  w.onmessage=null;w.postMessage('stop');await cmd(w,'isready','readyok');
-  if(id!==LV.seq)return;
-  w.onmessage=e=>{if(id!==LV.seq)return;const l=String(e.data);
-    if(l.startsWith('bestmove')){lvShow(id,fen,lines);return}
-    if(!l.startsWith('info')||!/ score /.test(l)||/bound/.test(l)||!/ pv /.test(l))return;
+const lvCmd=(c,r)=>new Promise(res=>{LV.on=l=>{if(l.startsWith(r)){LV.on=null;res()}};LV.w.postMessage(c)});
+async function lvIdle(){ // дожидаемся конца прошлого поиска, чтобы чужой bestmove не приняли за новый
+  LV.on=null;if(LV.busy){LV.w.postMessage('stop');for(let k=0;k<40&&LV.busy;k++)await delay(50)}
+  LV.busy=false;await lvCmd('isready','readyok')}
+async function lvOpts(mpv,elo){const w=LV.w,c=LV.caps||{};
+  w.postMessage('setoption name MultiPV value '+mpv);
+  if(elo&&c.lim){w.postMessage('setoption name UCI_LimitStrength value true');w.postMessage('setoption name UCI_Elo value '+Math.max(c.min,Math.min(c.max,elo)))}
+  else w.postMessage('setoption name UCI_LimitStrength value false');
+  await lvCmd('isready','readyok')}
+const lvSearch=(fen,go,info)=>new Promise(res=>{LV.busy=true;LV.on=l=>{if(l.startsWith('bestmove')){LV.on=null;res(l.split(' ')[1])}else if(info)info(l)};LV.w.postMessage('position fen '+fen);LV.w.postMessage(go)});
+
+async function lvGo(fen){ // подсказки игроку: полная сила, 3 линии
+  const id=++LV.seq;
+  if(new Chess(fen).game_over()){lvStop();if(G&&G.play){G.R[G.i]=null;pdraw(false)}return}
+  if(!await lvEnsure()||id!==LV.seq)return;
+  await lvIdle();if(id!==LV.seq)return;
+  await lvOpts(3,0);if(id!==LV.seq)return;
+  const tw=fen.split(' ')[1]=='w'?1:-1,lines=[],need=Math.min(3,new Chess(fen).moves().length);let early=false;
+  lvSearch(fen,'go movetime 5000',l=>{
+    if(id!==LV.seq||!l.startsWith('info')||!/ score /.test(l)||/bound/.test(l)||!/ pv /.test(l))return;
     const mp=+(l.match(/multipv (\d+)/)||[0,1])[1],m=l.match(/score (cp|mate) (-?\d+)/),d=+(l.match(/ depth (\d+)/)||[0,0])[1];
-    if(!m)return;const pv=l.match(/ pv (.+)$/)[1].trim().split(/\s+/);
-    lines[mp-1]={sc:tw*(m[1]=='cp'?+m[2]:Math.sign(+m[2])*(30000-2*Math.abs(+m[2]))),pv,d};
-    if(!early&&d>=14&&mp==need){early=true;lvShow(id,fen,lines)}};
-  w.postMessage('setoption name MultiPV value '+(elo?8:3));
-  w.postMessage('position fen '+fen);w.postMessage(elo?'go depth '+Math.max(5,Math.round(elo/130))+' movetime 5000':'go movetime 5000');
+    if(!m)return;lines[mp-1]={sc:tw*(m[1]=='cp'?+m[2]:Math.sign(+m[2])*(30000-2*Math.abs(+m[2]))),pv:l.match(/ pv (.+)$/)[1].trim().split(/\s+/),d};
+    if(!early&&d>=14&&mp==need){early=true;lvShow(id,fen,lines)}}).then(()=>lvShow(id,fen,lines));
 }
 function lvShow(id,fen,lines){
   if(id!==LV.seq||!G||!G.play||G.fen[G.i]!==fen)return;
   const l=lines.filter(Boolean);if(!l.length)return;
-  G.R[G.i]={sc:l[0].sc,l:pick(fen,l)};$('st').textContent=(LV.sp?LV.sp.name:'Stockfish')+' · глубина '+l[0].d;pdraw(false);
+  G.R[G.i]={sc:l[0].sc,l};$('st').textContent='Подсказки: '+(LV.sp?LV.sp.name:'Stockfish')+' · полная сила · глубина '+l[0].d;pdraw(false);
 }
-function lvSync(){if(!G||!G.play)return;if(hint&&sideOk())lvGo(G.fen[G.i]);else lvStop()}
+async function engTurn(){ // ход соперника: сначала линия дебюта, потом движок с ограничением силы
+  const g=G,i=g.i,fen=g.fen[i],key=i+fen;if(g.think===key)return;g.think=key;
+  const id=++LV.seq,bm=bookMove(new Chess(fen).turn(),i),ok=()=>id===LV.seq&&G===g&&g.i===i&&g.mv.length===i;
+  g.eerr=0;pdraw(false);let u;
+  if(bm){lvEnsure();await delay(450+Math.random()*350);if(!ok())return;u=bm.from+bm.to+(bm.promotion||'')}
+  else{
+    if(!await lvEnsure()){if(ok()){g.think=null;g.eerr=1;pdraw(false)}return}
+    if(!ok())return;await lvIdle();if(!ok())return;await lvOpts(1,g.elo);if(!ok())return;
+    const ms=eloMs(g.elo),to=setTimeout(()=>{if(LV.busy&&LV.w)LV.w.postMessage('stop')},ms+5000);
+    $('st').textContent=engLabel();
+    const r=await lvSearch(fen,'go movetime '+ms);clearTimeout(to);if(!ok())return;
+    u=normU(r,fen);if(!u||u.length<4){g.think=null;g.eerr=1;pdraw(false);return}}
+  g.think=null;if(!doMove(u.slice(0,2),u.slice(2,4),u[4])){g.eerr=1;pdraw(false)}
+}
+function lvSync(){if(!G||!G.play)return;
+  const live=G.i===G.mv.length,ch=new Chess(G.fen[G.i]);
+  if(G.mode=='eng'&&live&&!G.resign&&!ch.game_over()&&ch.turn()!=G.me)return engTurn();
+  if(hint&&sideOk()&&!G.resign)lvGo(G.fen[G.i]);else lvStop()}
 
 function startPlay(){
-  JOB++;stopPlay();if(W){W.terminate();W=null}unlock();lvKill();
+  savePC();JOB++;stopPlay();if(W){W.terminate();W=null}unlock();lvStop();if(LV.w)LV.w.postMessage('ucinewgame');
   els.forEach(o=>o.el.remove());els=[];msg('');hint=false;$('bh').classList.remove('on');
-  G={play:true,mv:[],fen:[new Chess().fen()],i:0,fl:false,hd:{White:'Белые',Black:'Чёрные'},R:[],A:[],bk:[],opn:[],acc:null,done:true,clk:null};
+  const eng=PC.mode=='eng',me=!eng?'w':PC.side=='r'?(Math.random()<.5?'w':'b'):PC.side,elo=PC.elo>=3190?0:PC.elo,nm=elo?'Stockfish · '+elo:'Stockfish · максимум';
+  G={play:true,mode:PC.mode,me,elo,mv:[],fen:[new Chess().fen()],i:0,fl:eng&&me=='b',hd:{White:eng?(me=='w'?'Вы':nm):'Белые',Black:eng?(me=='b'?'Вы':nm):'Чёрные'},R:[],A:[],bk:[],opn:[],acc:null,done:true,clk:null,resign:null,think:null,eerr:0};
   PS={sel:null,legal:[],promo:null};$('pr').hidden=true;$('st').textContent='';
-  $('home').hidden=true;$('rev').hidden=false;setMode(true);
-  buildSq();moves();pdraw(false);
+  $('home').hidden=true;$('rev').hidden=false;setMode(true);$('ps').hidden=$('prm').hidden=!eng;
+  buildSq();moves();pdraw(false);lvSync();
 }
 // Грубая оценка: сколько секунд обычный игрок искал бы этот ход
 function est(i,u){
@@ -847,23 +953,24 @@ function est(i,u){
   else if(i>=10){t*=1.3;if((m.color=='w'?m.to[1]<m.from[1]:m.to[1]>m.from[1]))t*=1.25}
   return '≈'+Math.max(2,Math.round(t))+' с';
 }
-const OPN=[['Итальянская','w','e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O'],['Испанская','w','e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1'],['Ферзевый гамбит','w','d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3'],['Лондонская','w','d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2'],['Сицилианская','b','e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6'],['Французская','b','e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7'],['Каро-Канн','b','e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6'],['Староиндийская','b','d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O']];
-const sideOk=()=>!$('pside').value||new Chess(G.fen[G.i]).turn()==$('pside').value;
-function opMove(){ // следующий ход выбранного дебюта, пока партия идёт по линии
-  const o=OPN[$('popn').value];if(!o||$('popn').value==='')return null;
-  const line=o[2].split(' '),ch=new Chess(G.fen[G.i]);
-  if(ch.turn()!=o[1]||G.i>=line.length||G.mv.slice(0,G.i).some((m,k)=>m.san.replace(/[+#]/,'')!=line[k]))return null;
-  return ch.move(line[G.i]);
+function bookMove(s,i){ // следующий ход линии для стороны s, пока партия идёт по линии
+  const o=lineFor(s);if(!o||i>=o.l.length)return null;
+  for(let k=0;k<i;k++)if(G.mv[k].san.replace(/[+#]/g,'')!=o.l[k])return null;
+  const ch=new Chess(G.fen[i]);return ch.turn()==s?ch.move(o.l[i]):null;
 }
-function pick(fen,l){ // два хода «как у игрока такого уровня»
-  const e=+$('pelo').value;if(!e)return l.slice(0,3);
-  const tw=fen.split(' ')[1]=='w'?1:-1,best=l[0].sc*tw,max=Math.max(60,(2200-e)/4),k=Math.max(0,(2000-e)/1400);
-  return l.map(x=>{const u=x.pv[0],m=new Chess(fen).move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'}),loss=best-x.sc*tw;
-    const bonus=m?(m.captured?100:0)+(/\+/.test(m.san)?70:0)+('nb'.includes(m.piece)&&/[18]/.test(m.from)?40:0):0;
-    return{x,loss,v:bonus*k-loss}}).filter(a=>a.loss<=max).sort((a,b)=>b.v-a.v).slice(0,2).map(a=>a.x);
+function opCard(){
+  const h=G.mv.slice(0,G.i).map(m=>m.san.replace(/[+#]/g,'')),rows=[];
+  for(const s of ['w','b']){const o=lineFor(s);if(!o)continue;
+    const eng=G.mode=='eng',mine=!eng||s==G.me,who=eng?(s==G.me?'Ваш дебют':'Дебют движка'):(s=='w'?'Белые':'Чёрные'),sub=opOf(s)?'':' (по линии вашего дебюта)',
+      k=h.findIndex((x,j)=>j<o.l.length&&x!=o.l[j]);let col,txt;
+    if(k>=0){col='#f7c631';txt='вне линии: на ходу '+ply(k)+' сыграно '+h[k]+' вместо '+o.l[k]}
+    else if(h.length>=o.l.length){col='#81b64c';txt='линия пройдена полностью ✓'}
+    else{col='#b36ae2';txt='ход '+h.length+' из '+o.l.length+(mine&&new Chess(G.fen[G.i]).turn()==s?' · дальше: <b>'+o.l[h.length]+'</b>':'')}
+    rows.push(`<div class="opr"><i style="background:${col}"></i><span><b>${who}</b>${sub}: ${esc(o.n)}<br><small>${txt}</small></span></div>`)}
+  $('ocard').hidden=!rows.length;$('ocard').innerHTML=rows.join('');
 }
 function pdraw(anim){
-  const {i,fen,mv,R}=G,ch=new Chess(fen[i]),r=R[i],f=G.fl;
+  const {i,fen,mv,R}=G,ch=new Chess(fen[i]),f=G.fl,over=ch.game_over()||!!G.resign,r=hint?R[i]:null,eng=G.mode=='eng';
   sync(fen[i],anim);
   const sqh=(q,col)=>{const [x,y]=xy(q);return `<div class="hs" style="left:${x*12.5}%;top:${y*12.5}%;background:${col}"></div>`};
   let h='',ar='';
@@ -871,15 +978,17 @@ function pdraw(anim){
   if(ch.in_check()){const bd=ch.board();for(let y=0;y<8;y++)for(let x=0;x<8;x++){const p=bd[y][x];if(p&&p.type=='k'&&p.color==ch.turn())h+=sqh('abcdefgh'[x]+(8-y),'#ca343199')}}
   if(PS.sel){h+=sqh(PS.sel,'#f7c63199');
     for(const t of PS.legal){const [x,y]=xy(t.to);h+=`<div style="position:absolute;left:${x*12.5}%;top:${y*12.5}%;width:12.5%;height:12.5%;display:grid;place-items:center;pointer-events:none"><i style="display:block;border-radius:50%;${t.captured?'width:84%;height:84%;border:.7cqw solid #0000003a':'width:30%;height:30%;background:#0000003a'}"></i></div>`}}
-  if(hint&&sideOk()&&r&&r.l.length)[2,1,0].forEach(k=>{if(r.l[k])ar+=arrow(r.l[k].pv[0],['#81b64c','#5c8bb0','#c9a24b'][k])});
-  const om=sideOk()?opMove():null;if(om)ar+=arrow(om.from+om.to,'#b36ae2');
+  if(hint&&sideOk()&&!over&&r&&r.l.length)[2,1,0].forEach(k=>{if(r.l[k])ar+=arrow(r.l[k].pv[0],['#81b64c','#5c8bb0','#c9a24b'][k])});
+  const om=!over&&sideOk()?bookMove(ch.turn(),i):null;if(om)ar+=arrow(om.from+om.to,'#b36ae2');
   $('hl').innerHTML=h;$('bdg').innerHTML='';$('arr').innerHTML=ar;
   $('barW').style.height=(r?wp(r.sc)*100:50)+'%';$('bar').classList.toggle('fl',f);
   $('barT').textContent=r?fmt(r.sc).replace('+',''):'';$('barT').style.color=r&&wp(r.sc)>.5?'#666':'#ddd';
-  const P=c=>`<i style="background:${c=='w'?'#fff':'#262421'}"></i>${c=='w'?'Белые':'Чёрные'}${!ch.game_over()&&ch.turn()==c?' <small>— ход</small>':''}`;
+  const nmOf=c=>eng?(c==G.me?'Вы':engName()):(c=='w'?'Белые':'Чёрные'),
+    P=c=>`<i style="background:${c=='w'?'#fff':'#262421'}"></i>${esc(nmOf(c))}${!over&&ch.turn()==c?' <small>— ход'+(G.think&&c!=G.me?' · думает…':'')+'</small>':''}`;
   $('pTop').innerHTML=P(f?'w':'b');$('pBot').innerHTML=P(f?'b':'w');
-  let t;
-  if(ch.in_checkmate())t='Мат — победа '+(ch.turn()=='w'?'чёрных':'белых');
+  let t;const win=w=>eng?(w==G.me?' · вы победили! 🎉':' · победил движок'):'';
+  if(G.resign)t=eng&&G.resign==(G.me=='w'?'0-1':'1-0')?'Вы сдались — победил движок':'Сдача — победа '+(G.resign=='1-0'?'белых':'чёрных');
+  else if(ch.in_checkmate()){const w=ch.turn()=='w'?'b':'w';t='Мат — победа '+(w=='w'?'белых':'чёрных')+win(w)}
   else if(ch.in_stalemate())t='Пат — ничья';
   else if(ch.in_threefold_repetition())t='Троекратное повторение — ничья';
   else if(ch.insufficient_material())t='Недостаточно материала — ничья';
@@ -887,25 +996,36 @@ function pdraw(anim){
   else t=(ch.turn()=='w'?'Ход белых':'Ход чёрных')+(ch.in_check()?' · шах':'');
   let s='Нажми на фигуру, потом на поле, куда пойти';
   if(i>0){const nn=Math.floor((i-1)/2)+1;s='Последний ход: '+nn+((i-1)%2?'… ':'. ')+mv[i-1].san}
-  $('card').innerHTML=`<div><div class="ct">${t}</div><div class="cs">${s}</div></div>`;
-  $('lines').innerHTML=hint?(r&&r.l.length?r.l.map(x=>`<div><b>${fmt(x.sc)}</b><span><small>${est(i,x.pv[0])}</small> ${pvSan(fen[i],x.pv)}</span></div>`).join(''):(ch.game_over()?'':'<span style="color:var(--m)">Движок думает…</span>')):'<span style="color:var(--m)">Нажми «Движок», чтобы видеть лучшие ходы и оценку</span>';
+  if(eng&&!over&&ch.turn()!=G.me&&!G.eerr)s=(G.think?'Движок думает… · ':'')+s;
+  if(i<mv.length)s='Просмотр истории · '+s;
+  if(G.eerr)s='Движок не ответил (нет интернета или он не загрузился)';
+  $('card').innerHTML=`<div><div class="ct">${t}</div><div class="cs">${s}</div>${G.eerr?'<button class="btn" id="retry" style="margin-top:8px">Повторить ход движка</button>':''}</div>`;
+  let L;
+  if(!hint)L='<span style="color:var(--m)">Нажми «Подсказки», чтобы видеть лучшие ходы и оценку (Stockfish на полной силе)</span>';
+  else if(over)L='';
+  else if(!sideOk())L='<span style="color:var(--m)">Ход соперника — подсказки скрыты</span>';
+  else if(r&&r.l.length)L=r.l.map(x=>`<div><b>${fmt(x.sc)}</b><span><small>${est(i,x.pv[0])}</small> ${pvSan(fen[i],x.pv)}</span></div>`).join('');
+  else L='<span style="color:var(--m)">Движок думает…</span>';
+  if(om)L='<div><b style="color:#b36ae2">Дебют</b><span>'+om.san+'</span></div>'+L;
+  $('lines').innerHTML=L;opCard();
   document.querySelectorAll('#mv span').forEach(x=>x.classList.toggle('on',+x.dataset.i===i));
-  if(hint&&!sideOk())$('lines').innerHTML='<span style="color:var(--m)">Ход соперника — подсказки скрыты</span>';
-  if(om)$('lines').insertAdjacentHTML('afterbegin','<div><b style="color:#b36ae2">Дебют</b><span>'+om.san+'</span></div>');
   const on=document.querySelector('#mv span.on');if(on){const bx=$('mv');bx.scrollTop=on.offsetTop-bx.clientHeight/2}
 }
 function doMove(from,to,promo){
-  const ch=new Chess(G.fen[G.i]),m=ch.move({from,to,promotion:promo});if(!m)return;
+  const ch=new Chess(G.fen[G.i]),m=ch.move({from,to,promotion:promo});if(!m)return false;
   G.mv.length=G.i;G.fen.length=G.i+1;G.A.length=G.i;G.R.length=G.i+1;
   G.mv.push(m);G.fen.push(ch.fen());G.i=G.mv.length;PS.sel=null;PS.legal=[];PS.promo=null;
   tone(/[#+]/.test(m.san)?880:m.captured?330:520);
-  moves();pdraw(true);lvSync();
+  moves();pdraw(true);lvSync();return true;
 }
+$('card').onclick=e=>{if(e.target.id=='retry'&&G&&G.play){G.eerr=0;G.think=null;lvSync()}};
 $('board').addEventListener('click',e=>{
-  if(!G||!G.play||PS.promo)return;
+  if(!G||!G.play||PS.promo||G.resign)return;
+  if(G.mode=='eng'&&G.i!==G.mv.length){go(G.mv.length);return}
   const r=$('board').getBoundingClientRect();let c=Math.floor((e.clientX-r.left)/r.width*8),y=Math.floor((e.clientY-r.top)/r.height*8);
   if(c<0||c>7||y<0||y>7)return;if(G.fl){c=7-c;y=7-y}
   const q='abcdefgh'[c]+(8-y),ch=new Chess(G.fen[G.i]);
+  if(G.mode=='eng'&&ch.turn()!=G.me)return;
   if(PS.sel){const t=PS.legal.filter(m=>m.to===q);
     if(t.length){if(t[0].promotion){PS.promo={from:PS.sel,to:q};const col=ch.turn();
         $('pr').innerHTML=['q','r','b','n'].map(p=>`<button data-p="${p}"><img src="${PU+col+p}.png" alt="${p}"></button>`).join('');$('pr').hidden=false;return}
@@ -918,25 +1038,70 @@ $('pr').onclick=e=>{e.stopPropagation();const b=e.target.closest('[data-p]'),pr=
   if(b&&pr)doMove(pr.from,pr.to,b.dataset.p);else{PS.sel=null;PS.legal=[];pdraw(false)}};
 function playPgn(){
   const c=new Chess(G.fen[0]);G.mv.forEach(m=>c.move({from:m.from,to:m.to,promotion:m.promotion}));
-  const d=new Date(),ds=d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0');
-  const res=c.in_checkmate()?(c.turn()=='w'?'0-1':'1-0'):c.game_over()?'1/2-1/2':'*';
-  c.header('Event','Игра за обе стороны','Site','Chess Analyzer','Date',ds,'White','Белые','Black','Чёрные','Result',res);
-  return c.pgn();
+  const d=new Date(),ds=d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0'),eng=G.mode=='eng';
+  const res=c.in_checkmate()?(c.turn()=='w'?'0-1':'1-0'):c.game_over()?'1/2-1/2':(G.resign||'*');
+  const h=['Event',eng?'Партия против Stockfish':'Игра за обе стороны','Site','Chess Analyzer','Date',ds,
+    'White',eng?(G.me=='w'?'Вы':'Stockfish'):'Белые','Black',eng?(G.me=='b'?'Вы':'Stockfish'):'Чёрные','Result',res];
+  if(eng&&G.elo)h.push(G.me=='w'?'BlackElo':'WhiteElo',String(G.elo));
+  c.header(...h);return c.pgn();
 }
-$('pl').onclick=()=>startPlay();
-$('pn').onclick=()=>{if(G&&G.mv.length>3&&!confirm('Начать новую партию? Текущая будет потеряна.'))return;startPlay()};
-$('pu').onclick=()=>{if(!G||!G.play||G.i<1)return;const k=G.i-1;G.mv.length=k;G.fen.length=k+1;G.A.length=k;G.R.length=k+1;G.i=k;PS.sel=null;PS.legal=[];moves();pdraw(false);lvSync()};
+/* кнопки партии */
+function toSetup(){JOB++;lvKill();setMode(false);hint=false;$('bh').classList.remove('on');G=null;$('rev').hidden=true;$('home').hidden=false;setMTab('play');window.scrollTo(0,0)}
+$('pn').onclick=()=>{if(G&&G.play&&G.mv.length>3&&!gOver()&&!confirm('Выйти в настройки? Текущая партия будет потеряна.'))return;toSetup()};
+$('prm').onclick=()=>{if(!G||G.mode!='eng')return;if(G.mv.length>3&&!gOver()&&!confirm('Начать реванш? Текущая партия будет потеряна.'))return;PC.side=G.me=='w'?'b':'w';savePC();startPlay()};
+$('ps').onclick=()=>{if(!G||!G.play||G.mode!='eng'||gOver())return;if(!confirm('Сдаться?'))return;lvStop();G.resign=G.me=='w'?'0-1':'1-0';pdraw(false)};
+$('pu').onclick=()=>{if(!G||!G.play||!G.mv.length)return;
+  let k=G.mv.length-1;if(G.mode=='eng'){while(k>0&&new Chess(G.fen[k]).turn()!=G.me)k--;if(new Chess(G.fen[k]).turn()!=G.me)return}
+  lvStop();G.resign=null;G.mv.length=k;G.fen.length=k+1;G.A.length=k;G.R.length=k+1;G.i=k;PS.sel=null;PS.legal=[];moves();pdraw(false);lvSync()};
 $('pa').onclick=()=>{if(!G||!G.play||!G.mv.length){$('st').textContent='Сначала сделай хотя бы один ход';return}
   const pgn=playPgn();JOB++;lvKill();setMode(false);hint=false;$('bh').classList.remove('on');G=null;
-  $('rev').hidden=true;$('home').hidden=false;$('pgn').value=pgn;setTab('pgn');$('go').click()};
+  $('rev').hidden=true;$('home').hidden=false;$('pgn').value=pgn;setMTab('an');setTab('pgn');$('go').click()};
 $('pc').onclick=async()=>{if(!G||!G.play)return;const t=playPgn();
   try{await navigator.clipboard.writeText(t);$('st').textContent='PGN скопирован'}
   catch(e){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();try{document.execCommand('copy');$('st').textContent='PGN скопирован'}catch(x){$('st').textContent='Не удалось скопировать'}a.remove()}};
+{const _bk=$('back').onclick;$('back').onclick=()=>{const was=G&&G.play;_bk();if(was)setMTab('play')}}
+
+/* ---------- экран настройки партии ---------- */
+function setMTab(m){document.querySelectorAll('#mtabs button').forEach(b=>b.classList.toggle('on',b.dataset.m==m));$('m-an').hidden=m!='an';$('m-play').hidden=m!='play';try{localStorage.setItem('ca_mt',m)}catch(e){}}
+$('mtabs').onclick=e=>{const b=e.target.closest('[data-m]');if(b)setMTab(b.dataset.m)};
+const segOn=(id,v)=>document.querySelectorAll('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v==v));
+function opPreview(){
+  const eng=PC.mode=='eng',me=eng&&PC.side!='r'?PC.side:null,L={w:effLine('w',me,eng),b:effLine('b',me,eng)};
+  if(!L.w&&!L.b)return '<small>Дебют не выбран — партия пойдёт без подготовленных линий.</small>';
+  const m=[];let why='';
+  for(let i=0;i<60;i++){const s=i%2?'b':'w',o=L[s];
+    if(!o){why=(s=='w'?'у белых':'у чёрных')+' нет линии — дальше свободная игра';break}
+    if(i>=o.l.length){why='линия '+(s=='w'?'белых':'чёрных')+' закончилась — дальше свободная игра';break}
+    const k=m.findIndex((x,j)=>x!=o.l[j]);
+    if(k>=0){why='линии расходятся на ходу '+ply(k)+' ('+(k%2?'чёрные':'белые')+' играют '+m[k]+', а ждали '+o.l[k]+') — дальше свободная игра';break}
+    m.push(o.l[i])}
+  return (m.length?'<b>Ожидаемое начало:</b> '+fmtLine(m)+'<br>':'')+'<small>'+(why?why.charAt(0).toUpperCase()+why.slice(1)+'.':'')+(eng&&PC.side=='r'&&PC.assist?' Подыгрывание включится после выбора цвета.':'')+'</small>';
+}
+function fillOps(){const f=s=>'<option value="">Свободно (без дебюта)</option>'+OPN.map((o,i)=>o.s==s?'<option value="'+i+'">'+esc(o.n)+'</option>':'').join('');$('ow').innerHTML=f('w');$('ob').innerHTML=f('b')}
+function renderSetup(){
+  const eng=PC.mode=='eng',unl=PC.elo>=3190;
+  segOn('s-mode',PC.mode);segOn('s-side',PC.side);$('ow').value=PC.ow;$('ob').value=PC.ob;$('oas').checked=!!PC.assist;
+  $('s-sidebox').hidden=!eng;$('s-strbox').hidden=!eng;$('oas-w').hidden=!eng;
+  $('s-mode-h').textContent=eng?'Вы играете одну сторону, движок — другую.':'Вы двигаете фигуры за обе стороны, движок только подсказывает.';
+  $('elo').value=PC.elo;$('elov').textContent=unl?'максимум, без ограничения':'Elo '+PC.elo;
+  document.querySelectorAll('#s-elo .chip').forEach(b=>b.classList.toggle('on',+b.dataset.v==PC.elo));
+  $('elon').textContent='Это встроенное ограничение Stockfish (UCI_LimitStrength + UCI_Elo, шкала 1320–3190), а не самодельная имитация. Подсказки всегда на полной силе. Шкала Stockfish не равна рейтингу Chess.com или Lichess — это ориентир.';
+  $('opv').innerHTML=opPreview();$('pgo').textContent=eng?'Начать партию':'Начать игру';
+}
+$('s-elo').innerHTML=[1320,1500,1600,1800,2000,2400,2800,3190].map(v=>`<button class="chip" data-v="${v}">${v>=3190?'Макс':v}</button>`).join('');
+$('s-mode').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.mode=b.dataset.v;savePC();renderSetup()}};
+$('s-side').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.side=b.dataset.v;savePC();renderSetup()}};
+$('s-elo').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.elo=+b.dataset.v;savePC();renderSetup()}};
+$('elo').oninput=()=>{PC.elo=+$('elo').value;savePC();renderSetup()};
+$('ow').onchange=()=>{PC.ow=$('ow').value;savePC();renderSetup()};
+$('ob').onchange=()=>{PC.ob=$('ob').value;savePC();renderSetup()};
+$('oas').onchange=()=>{PC.assist=$('oas').checked;savePC();renderSetup()};
+$('pgo').onclick=()=>startPlay();
+fillOps();renderSetup();setMTab(localStorage.getItem('ca_mt')=='play'?'play':'an');
+
 seg('dep');seg('eng');
 renderStat();
 $('full').checked=localStorage.getItem('ca_full')=='1';$('full').onchange=e=>localStorage.setItem('ca_full',e.target.checked?'1':'0');
-$('popn').innerHTML='<option value="">Дебют: не выбран</option>'+OPN.map((o,i)=>'<option value="'+i+'">'+o[0]+(o[1]=='w'?' (за белых)':' (за чёрных)')+'</option>').join('');
-$('pelo').onchange=$('pside').onchange=$('popn').onchange=()=>{if(!G||!G.play)return;G.R=[];lvStop();pdraw(false);lvSync()};
 </script>
 </body>
 </html>
