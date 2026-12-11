@@ -171,6 +171,7 @@ details.set summary::after{content:"+";float:right;color:var(--m)}details.set[op
   <div hidden><select id="dep"><option value="32" selected>Авто</option></select><select id="eng"><option value="lite19" selected>Stockfish 19 Lite</option></select></div>
   <div class="card" id="stat" hidden></div>
   <div style="padding:0 0 8px"><button class="btn" id="pl" style="width:100%;padding:14px">Играть за обе стороны</button></div>
+  <label style="display:block;padding:0 0 8px"><input type="checkbox" id="full"> Точный разбор (первый раз скачает 100 МБ)</label>
   <div class="gobar"><button class="btn big" id="go">Анализировать партию</button></div>
 </section>
 
@@ -338,8 +339,20 @@ const MIR=['https://cdn.jsdelivr.net/npm/','https://fastly.jsdelivr.net/npm/','h
 const SF19L=['stockfish@19.0.1','stockfish-19-lite-single','Stockfish 19 Lite'],SF18L=['stockfish@18.0.8','stockfish-18-lite-single','Stockfish 18 Lite'];
 const SF16=['stockfish@16.0.0','stockfish-nnue-16-single','Stockfish 16 NNUE'];
 const ENGS={full19:[['stockfish@19.0.1','stockfish-19-single','Stockfish 19 NNUE (полный)'],SF19L,SF18L,SF16],lite19:[SF19L,SF18L,SF16],lite18:[SF18L,SF19L,SF16],lite16:[SF16,SF18L,SF19L]};
+async function spawnFull(say){
+  const part=[];let done=0;
+  for(let i=0;i<5;i++){const b=await getBuf('sf/full.part'+i,n=>say(done+n,99076105));part.push(b);done+=b.byteLength}
+  if(done!==99076105){try{await caches.delete('ca1')}catch(e){}throw new Error('движок скачан не полностью')}
+  const wu=URL.createObjectURL(new Blob(part,{type:'application/wasm'}));
+  const t=Math.max(2,Math.min((navigator.hardwareConcurrency||4)-1,MOB?6:16));
+  return{w:new Worker('sf/stockfish-19.js#'+encodeURIComponent(wu)),name:'Stockfish 19 Полный · '+t+' потоков',threads:t,full:true};
+}
 async function spawn(kind,say){
   ERR=[];
+  if(kind=='full'){
+    if(window.crossOriginIsolated){try{return await spawnFull(say)}catch(e){console.warn(e)}}
+    kind='lite19';
+  }
   if(window.crossOriginIsolated&&kind!='lite18'&&kind!='lite16'){try{const h=await fetch('sf/stockfish-19-lite.js',{method:'HEAD'});
     if(h.ok){const t=Math.max(2,Math.min((navigator.hardwareConcurrency||4)-1,16));return{w:new Worker('sf/stockfish-19-lite.js'),name:'Stockfish 19 Lite · '+t+' потоков',threads:t}}}catch(e){}}
   for(const [pkg,file,name] of ENGS[kind]){
@@ -711,11 +724,12 @@ async function run(job){
   try{
     st.textContent='Запуск движка…';await CA.ready;
     let sp=null,w=null;
-    try{sp=await spawn('lite19',say)}catch(e){sp=null}
+    try{sp=await spawn($('full').checked?'full':'lite19',say)}catch(e){sp=null}
+    if(sp&&sp.full){ms*=1.5;m1*=1.5}
     if(sp&&!sp.threads)ms=20000;
     if(job!==JOB){if(sp)sp.w.terminate();return}
     if(sp){w=sp.w;W=w;
-      w.onerror=()=>{if(job===JOB)st.textContent='Ошибка движка. Попробуй другой движок в списке.'};
+      w.onerror=()=>{if(job===JOB)st.textContent='Ошибка движка. Выключи «Точный разбор» и запусти заново.'};
       await cmd(w,'uci','uciok');w.postMessage('setoption name Hash value '+(sp.threads?(MOB?64:256):(MOB?16:64)));if(sp.threads)w.postMessage('setoption name Threads value '+sp.threads);
       w.postMessage('setoption name MultiPV value 2');await cmd(w,'isready','readyok');w.postMessage('ucinewgame')}
     else sp={name:'Облачный режим (Lichess + Chess-API), движок не загрузился'};
@@ -780,16 +794,17 @@ async function lvGo(fen){
   const id=++LV.seq;clearTimeout(LV.t);LV.t=0;
   if(new Chess(fen).game_over()){if(LV.w){LV.w.onmessage=null;LV.w.postMessage('stop')}if(G&&G.play)G.R[G.i]=null;pdraw(false);return}
   if(!await lvEnsure()||id!==LV.seq||!LV.w)return;
-  const w=LV.w,tw=fen.split(' ')[1]=='w'?1:-1,lines=[];
+  const w=LV.w,tw=fen.split(' ')[1]=='w'?1:-1,lines=[],need=Math.min(3,new Chess(fen).moves().length);let early=false;
   w.onmessage=null;w.postMessage('stop');await cmd(w,'isready','readyok');
   if(id!==LV.seq)return;
   w.onmessage=e=>{if(id!==LV.seq)return;const l=String(e.data);
+    if(l.startsWith('bestmove')){lvShow(id,fen,lines);return}
     if(!l.startsWith('info')||!/ score /.test(l)||/bound/.test(l)||!/ pv /.test(l))return;
     const mp=+(l.match(/multipv (\d+)/)||[0,1])[1],m=l.match(/score (cp|mate) (-?\d+)/),d=+(l.match(/ depth (\d+)/)||[0,0])[1];
     if(!m)return;const pv=l.match(/ pv (.+)$/)[1].trim().split(/\s+/);
     lines[mp-1]={sc:tw*(m[1]=='cp'?+m[2]:Math.sign(+m[2])*(30000-2*Math.abs(+m[2]))),pv,d};
-    if(!LV.t)LV.t=setTimeout(()=>{LV.t=0;lvShow(id,fen,lines)},200)};
-  w.postMessage('position fen '+fen);w.postMessage('go infinite');
+    if(!early&&d>=14&&mp==need){early=true;lvShow(id,fen,lines)}};
+  w.postMessage('position fen '+fen);w.postMessage('go movetime 5000');
 }
 function lvShow(id,fen,lines){
   if(id!==LV.seq||!G||!G.play||G.fen[G.i]!==fen)return;
@@ -805,6 +820,19 @@ function startPlay(){
   PS={sel:null,legal:[],promo:null};$('pr').hidden=true;$('st').textContent='';
   $('home').hidden=true;$('rev').hidden=false;setMode(true);
   buildSq();moves();pdraw(false);
+}
+// Грубая оценка: сколько секунд обычный игрок искал бы этот ход
+function est(i,u){
+  const ch=new Chess(G.fen[i]),n=ch.moves().length,m=ch.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});
+  if(!m)return '';
+  if(n==1)return '≈2 с';
+  let t=4+n*.35;
+  if(i<10)t*=.4;
+  const last=G.mv[i-1];
+  if(last&&last.captured&&m.captured&&m.to==last.to)t*=.35;
+  else if(m.captured||/[+#]/.test(m.san))t*=.8;
+  else if(i>=10){t*=1.3;if((m.color=='w'?m.to[1]<m.from[1]:m.to[1]>m.from[1]))t*=1.25}
+  return '≈'+Math.max(2,Math.round(t))+' с';
 }
 function pdraw(anim){
   const {i,fen,mv,R}=G,ch=new Chess(fen[i]),r=R[i],f=G.fl;
@@ -831,7 +859,7 @@ function pdraw(anim){
   let s='Нажми на фигуру, потом на поле, куда пойти';
   if(i>0){const nn=Math.floor((i-1)/2)+1;s='Последний ход: '+nn+((i-1)%2?'… ':'. ')+mv[i-1].san}
   $('card').innerHTML=`<div><div class="ct">${t}</div><div class="cs">${s}</div></div>`;
-  $('lines').innerHTML=hint?(r&&r.l.length?r.l.map(x=>`<div><b>${fmt(x.sc)}</b><span>${pvSan(fen[i],x.pv)}</span></div>`).join(''):(ch.game_over()?'':'<span style="color:var(--m)">Движок думает…</span>')):'<span style="color:var(--m)">Нажми «Движок», чтобы видеть лучшие ходы и оценку</span>';
+  $('lines').innerHTML=hint?(r&&r.l.length?r.l.map(x=>`<div><b>${fmt(x.sc)}</b><span><small>${est(i,x.pv[0])}</small> ${pvSan(fen[i],x.pv)}</span></div>`).join(''):(ch.game_over()?'':'<span style="color:var(--m)">Движок думает…</span>')):'<span style="color:var(--m)">Нажми «Движок», чтобы видеть лучшие ходы и оценку</span>';
   document.querySelectorAll('#mv span').forEach(x=>x.classList.toggle('on',+x.dataset.i===i));
   const on=document.querySelector('#mv span.on');if(on){const bx=$('mv');bx.scrollTop=on.offsetTop-bx.clientHeight/2}
 }
@@ -875,6 +903,7 @@ $('pc').onclick=async()=>{if(!G||!G.play)return;const t=playPgn();
   catch(e){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();try{document.execCommand('copy');$('st').textContent='PGN скопирован'}catch(x){$('st').textContent='Не удалось скопировать'}a.remove()}};
 seg('dep');seg('eng');
 renderStat();
+$('full').checked=localStorage.getItem('ca_full')=='1';$('full').onchange=e=>localStorage.setItem('ca_full',e.target.checked?'1':'0');
 </script>
 </body>
 </html>
