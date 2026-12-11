@@ -159,7 +159,7 @@ details.set summary::after{content:"+";float:right;color:var(--m)}details.set[op
   <div id="glist" hidden></div>
   <details class="set"><summary>Настройки анализа</summary>
     <div class="setb">
-      <div class="lb">Глубина</div><select id="dep" hidden><option value="12">Быстро · глубина 12</option><option value="16" selected>Стандарт · глубина 16</option><option value="20">Глубоко · глубина 20</option><option value="24">Очень глубоко · глубина 24</option><option value="40">Максимум · 30 сек на позицию</option></select>
+      <div class="lb">Глубина</div><select id="dep" hidden><option value="12">Быстро · глубина 12</option><option value="16" selected>Стандарт · глубина 16</option><option value="20">Глубоко · глубина 20</option><option value="24">Очень глубоко · глубина 24</option><option value="32">Гроссмейстер · глубокий разбор с проверкой</option><option value="40">Максимум · 30 сек на позицию</option></select>
       <div class="lb">Движок</div><select id="eng" hidden><option value="lite19">Stockfish 19 Lite · 2 МБ, быстрый старт</option><option value="full19">Stockfish 19 Полный · 94 МБ, сильнейший</option><option value="lite18">Stockfish 18 Lite · 7 МБ</option><option value="lite16">Stockfish 16 · запасной, для старых телефонов</option></select>
       <div class="lb">Токен Lichess (необязательно)</div>
       <input type="text" id="tok" placeholder="Токен для статистики дебютов" autocapitalize="off" autocomplete="off" spellcheck="false">
@@ -320,6 +320,14 @@ function applyBook(){
 }
 loadBook();
 
+/* ---------- постоянный кэш оценок (IndexedDB): партии гроссмейстеров делят дебюты и типовые позиции ---------- */
+const CA={db:null,m:new Map(),k:f=>f.split(' ').slice(0,4).join(' '),
+  open(){return new Promise(r=>{try{const q=indexedDB.open('ca-cache',1);q.onupgradeneeded=()=>q.result.createObjectStore('p');q.onsuccess=()=>{CA.db=q.result;r()};q.onerror=q.onblocked=()=>r()}catch(e){r()}})},
+  get(f){const k=CA.k(f);if(CA.m.has(k))return Promise.resolve(CA.m.get(k));if(!CA.db)return Promise.resolve(null);
+    return new Promise(r=>{try{const q=CA.db.transaction('p').objectStore('p').get(k);q.onsuccess=()=>{if(q.result)CA.m.set(k,q.result);r(q.result||null)};q.onerror=()=>r(null)}catch(e){r(null)}})},
+  put(f,a,q){if(!a||!a.length)return;const k=CA.k(f),o=CA.m.get(k);if(o&&o.q>=q)return;const v={a,d:a[0].d||0,q};CA.m.set(k,v);
+    if(CA.db)try{CA.db.transaction('p','readwrite').objectStore('p').put(v,k)}catch(e){}}};
+CA.ready=CA.open();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 /* ---------- движок: Stockfish.js 19 (разработка спонсируется Chess.com) ---------- */
 const MIR=['https://cdn.jsdelivr.net/npm/','https://fastly.jsdelivr.net/npm/','https://gcore.jsdelivr.net/npm/','https://unpkg.com/'];
 const SF19L=['stockfish@19.0.1','stockfish-19-lite-single','Stockfish 19 Lite'],SF18L=['stockfish@18.0.8','stockfish-18-lite-single','Stockfish 18 Lite'];
@@ -691,11 +699,11 @@ $('go').onclick=()=>{
   buildSq();applyBook();moves();draw(false);run(job);
 };
 async function run(job){
-  const dep=+$('dep').value,ms=dep<14?1500:dep<18?3500:dep<22?9000:dep<30?20000:30000,n=G.mv.length,d1=dep>14?12:dep,m1=dep>14?1200:ms,st=$('st'),dn=dep>=40?'максимум':'глубина '+dep;
+  const dep=+$('dep').value,ms=dep<14?1500:dep<18?3500:dep<22?9000:dep<30?20000:dep==32?15000:30000,n=G.mv.length,d1=dep==32?16:dep>14?12:dep,m1=dep==32?2500:dep>14?1200:ms,st=$('st'),gm=dep==32,dn=dep>=40?'максимум':gm?'режим гроссмейстера':'глубина '+dep;
   const say=(b,t)=>st.textContent='Загрузка движка… '+(b/1048576).toFixed(1)+(t?' из '+(t/1048576).toFixed(1):'')+' МБ';
   lock();
   try{
-    st.textContent='Запуск движка…';
+    st.textContent='Запуск движка…';await CA.ready;
     let sp=null,w=null;
     try{sp=await spawn($('eng').value,say)}catch(e){sp=null}
     if(job!==JOB){if(sp)sp.w.terminate();return}
@@ -704,26 +712,31 @@ async function run(job){
       await cmd(w,'uci','uciok');w.postMessage('setoption name Hash value '+(sp.threads?(MOB?64:256):(MOB?16:64)));if(sp.threads)w.postMessage('setoption name Threads value '+sp.threads);
       w.postMessage('setoption name MultiPV value 2');await cmd(w,'isready','readyok');w.postMessage('ucinewgame')}
     else sp={name:'Облачный режим (Lichess + Chess-API), движок не загрузился'};
-    let hits=0,tbh=0;
+    let hits=0,tbh=0,chh=0;
     for(let k=0;k<=n;k++){
       if(job!==JOB)return;if(G.stop)break;
       const ch=new Chess(G.fen[k]);
       if(ch.game_over())G.R[k]={sc:ch.in_checkmate()?(ch.turn()=='w'?-30000:30000):0,l:[]};
       else{let fs=0,a=await tb(G.fen[k]);if(job!==JOB)return;
-        if(a)tbh++;else{a=await cloud(G.fen[k],dep);if(job!==JOB)return;if(a)hits++}
-        if(!a){a=w?await search(w,G.fen[k],d1,m1):await capi(G.fen[k]);fs=w?1:0;if(job!==JOB)return;if(!a)throw new Error('ни один источник не дал оценку позиции '+k)}
-        G.R[k]=a.length?{sc:a[0].sc,l:a,f:fs}:{sc:0,l:[],f:0}}
+        let q=1e9;if(a)tbh++;else{const c=await CA.get(G.fen[k]);if(job!==JOB)return;if(c&&(c.q>=m1||c.d>=d1)){a=c.a;q=c.q;chh++;fs=(c.q>=ms||c.d>=dep)?0:1}else{a=await cloud(G.fen[k],dep);if(job!==JOB)return;if(a){hits++;CA.put(G.fen[k],a,1e9)}}}
+        if(!a){a=w?await search(w,G.fen[k],d1,m1):await capi(G.fen[k]);fs=w?1:0;q=w?m1:1e9;if(job!==JOB)return;if(!a)throw new Error('ни один источник не дал оценку позиции '+k);if(w)CA.put(G.fen[k],a,m1)}
+        G.R[k]=a.length?{sc:a[0].sc,l:a,f:fs,q}:{sc:0,l:[],f:0}}
       if(k>0)grade(k-1);
-      $('pb').style.width=(k/n*100)+'%';st.textContent=sp.name+' · '+dn+' · позиция '+k+' из '+n+(hits?' · из облака Lichess: '+hits:'')+(tbh?' · таблицы 7 фигур: '+tbh:'')+' · не сворачивай вкладку';
+      $('pb').style.width=(k/n*100)+'%';st.textContent=sp.name+' · '+dn+' · позиция '+k+' из '+n+(hits?' · из облака Lichess: '+hits:'')+(tbh?' · таблицы 7 фигур: '+tbh:'')+(chh?' · из кэша: '+chh:'')+' · не сворачивай вкладку';
       moves();draw(false);
     }
-    if(dep>14&&w&&!G.stop){ // второй проход: глубокий пересчёт ключевых позиций
-      const need=new Set();G.A.forEach((a,j)=>{if(a&&(BAD.includes(a.c)||a.c=='brilliant'||a.c=='great'||a.loss>.03)){need.add(j);need.add(j+1)}});
-      const ks=[...need].filter(k=>G.R[k]&&G.R[k].f).sort((x,y)=>x-y);let q=0;
-      for(const k of ks){if(job!==JOB)return;if(G.stop)break;const a=await search(w,G.fen[k],dep,ms);if(job!==JOB)return;
-        if(a.length)G.R[k]={sc:a[0].sc,l:a,f:0};q++;$('pb').style.width=(q/ks.length*100)+'%';st.textContent=sp.name+' · уточняю ключевые позиции '+q+' из '+ks.length}
-      for(let j=0;j<G.R.length-1;j++)grade(j);moves();draw(false)}
-    if(w)w.terminate();W=null;unlock();G.done=true;$('stp').hidden=true;st.textContent=sp.name+(G.stop?' · остановлен вручную (':' · анализ завершён (')+dn+(hits?', из облака Lichess: '+hits:'')+')';applyBook();summary();if(!G.stop)saveHist();
+    const refine=async(pred,msx,lbl)=>{
+      const need=new Set();G.A.forEach((x,j)=>{if(x&&pred(x)){need.add(j);need.add(j+1)}});
+      const ks=[...need].filter(k=>G.R[k]&&G.R[k].q<msx).sort((x,y)=>x-y);let q=0;
+      for(const k of ks){if(job!==JOB)return;if(G.stop)break;
+        const c=await CA.get(G.fen[k]);let a;
+        if(c&&(c.q>=msx||c.d>=dep)){a=c.a;chh++}else{a=await search(w,G.fen[k],dep,msx);if(job!==JOB)return;if(a.length)CA.put(G.fen[k],a,msx)}
+        if(a.length)G.R[k]={sc:a[0].sc,l:a,f:0,q:msx};q++;$('pb').style.width=(q/ks.length*100)+'%';st.textContent=sp.name+' · '+lbl+' '+q+' из '+ks.length}
+      for(let j=0;j<G.R.length-1;j++)grade(j);moves();draw(false)};
+    if(dep>14&&w&&!G.stop){ // второй проход: глубокий пересчёт ключевых позиций; в режиме гроссмейстера ещё и третий, с двойным временем
+      await refine(x=>BAD.includes(x.c)||x.c=='brilliant'||x.c=='great'||x.loss>(gm?.015:.03),ms,'уточняю ключевые позиции');if(job!==JOB)return;
+      if(gm&&!G.stop){await refine(x=>BAD.includes(x.c)||x.c=='brilliant'||x.c=='great',ms*2,'проверяю ошибки и находки');if(job!==JOB)return}}
+    if(w)w.terminate();W=null;unlock();G.done=true;$('stp').hidden=true;st.textContent=sp.name+(G.stop?' · остановлен вручную (':' · анализ завершён (')+dn+(hits?', из облака Lichess: '+hits:'')+(chh?', из кэша: '+chh:'')+')';applyBook();summary();if(!G.stop)saveHist();
   }catch(e){unlock();$('stp').hidden=true;if(job===JOB)st.textContent='Разбор остановлен: '+(ERR.length?ERR.slice(0,3).join(' | '):String(e&&e.message||e))}
 }
 function seg(id){const sl=$(id),b=document.createElement('div');b.className='sgs '+id;sl.after(b);
