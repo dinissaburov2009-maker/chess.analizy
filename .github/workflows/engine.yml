@@ -1,0 +1,21 @@
+name: engine
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          U=https://github.com/nmrugg/stockfish.js/releases/download/v19.0.1
+          mkdir -p sf
+          curl -fL -o sf/stockfish-19.js $U/stockfish-19.js
+          curl -fL -o /tmp/full.wasm $U/stockfish-19.wasm
+          test "$(stat -c %s /tmp/full.wasm)" = 99076105
+          split -b 20M -d -a 1 /tmp/full.wasm sf/full.part
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add sf
+          git commit -m "full engine"
+          git push
