@@ -154,20 +154,21 @@ $('cc').onclick=async()=>{const u=$('usr').value.trim().toLowerCase();if(!u)retu
 async function spawn(full){
   if(window.crossOriginIsolated){try{const h=await fetch('sf/stockfish.js',{method:'HEAD'});
     if(h.ok){const t=Math.max(2,Math.min(navigator.hardwareConcurrency||4,32));return{w:new Worker('sf/stockfish.js'),name:'Stockfish 18 · '+t+' потоков',threads:t}}}catch(e){}}
-  const base='https://cdn.jsdelivr.net/npm/stockfish@18.0.8/bin/';
-  for(const n of full?['stockfish-18-single','stockfish-18-lite-single']:['stockfish-18-lite-single']){
+  ERR=[];
+  const bases=['https://cdn.jsdelivr.net/npm/stockfish@18.0.8/bin/','https://fastly.jsdelivr.net/npm/stockfish@18.0.8/bin/','https://gcore.jsdelivr.net/npm/stockfish@18.0.8/bin/','https://unpkg.com/stockfish@18.0.8/bin/'];
+  for(const [base,n] of bases.flatMap(b=>(full?['stockfish-18-single','stockfish-18-lite-single']:['stockfish-18-lite-single']).map(x=>[b,x]))){
     try{
-      const [js,wasm]=await Promise.all([fetch(base+n+'.js').then(r=>{if(!r.ok)throw 0;return r.text()}),fetch(base+n+'.wasm').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()})]);
-      if(js.trim()[0]=='<'||new Uint8Array(wasm)[0]!==0)continue;
+      const [js,wasm]=await Promise.all([fetch(base+n+'.js').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}),fetch(base+n+'.wasm').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()})]);
+      if(js.trim()[0]=='<'||new Uint8Array(wasm)[0]!==0){ERR.push(base.split('/')[2]+': не тот файл');continue}
       const wu=URL.createObjectURL(new Blob([wasm],{type:'application/wasm'}));
       const patch='var __W='+JSON.stringify(wu)+';self.Module=self.Module||{};self.Module.locateFile=function(p){return String(p).indexOf(".wasm")>=0?__W:p};(function(){var f=self.fetch;if(f)self.fetch=function(u,o){return f.call(this,String(u).indexOf("blob:")===0?u:__W,o)};var X=self.XMLHttpRequest;if(X&&X.prototype&&X.prototype.open){var xo=X.prototype.open;X.prototype.open=function(m,u){var a=[].slice.call(arguments);if(String(u).indexOf(".wasm")>=0)a[1]=__W;return xo.apply(this,a)}}if(self.WebAssembly&&WebAssembly.instantiateStreaming){var is=WebAssembly.instantiateStreaming;WebAssembly.instantiateStreaming=function(s,i){return Promise.resolve(s).then(function(r){return r.arrayBuffer()}).then(function(b){return WebAssembly.instantiate(b,i)}).catch(function(){return is(s,i)})}}})();\n';
       const ju=URL.createObjectURL(new Blob([patch+js],{type:'application/javascript'}));
       return{w:new Worker(ju),name:n.includes('lite')?'Stockfish 18 Lite NNUE':'Stockfish 18 NNUE'};
-    }catch(e){}
+    }catch(e){ERR.push(base.split('/')[2]+' '+n+': '+(e&&e.message||e))}
   }
   throw new Error('no engine');
 }
-let cloudOff=false;
+let cloudOff=false,ERR=[];
 async function cloud(fen,dep){
   if(cloudOff||navigator.onLine===false)return null;
   const ac=new AbortController(),t=setTimeout(()=>ac.abort(),2000);
@@ -332,7 +333,7 @@ async function run(job){
       moves();draw(false);
     }
     w.terminate();W=null;st.textContent=sp.name+' · анализ завершён (глубина '+dep+(hits?', из облака Lichess: '+hits:'')+')';summary();
-  }catch(e){if(job===JOB)st.textContent='Не удалось запустить движок. Нужен интернет (jsDelivr) — открой файл в обычном браузере.'}
+  }catch(e){if(job===JOB)st.textContent='Не удалось запустить движок. '+(ERR.length?ERR.slice(0,3).join(' | '):String(e&&e.message||e))}
 }
 </script>
 </body>
