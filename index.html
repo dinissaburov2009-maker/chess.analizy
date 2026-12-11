@@ -350,8 +350,9 @@ async function spawnFull(say){
 async function spawn(kind,say){
   ERR=[];
   if(kind=='full'){
-    if(window.crossOriginIsolated){try{return await spawnFull(say)}catch(e){console.warn(e)}}
-    kind='lite19';
+    let why='браузер не разрешил многопоточность';
+    if(window.crossOriginIsolated){try{return await spawnFull(say)}catch(e){why=String(e&&e.message||e)}}
+    const sp=await spawn('lite19',say);sp.name+=' (полный не запущен: '+why+')';return sp;
   }
   if(window.crossOriginIsolated&&kind!='lite18'&&kind!='lite16'){try{const h=await fetch('sf/stockfish-19-lite.js',{method:'HEAD'});
     if(h.ok){const t=Math.max(2,Math.min((navigator.hardwareConcurrency||4)-1,16));return{w:new Worker('sf/stockfish-19-lite.js'),name:'Stockfish 19 Lite · '+t+' потоков',threads:t}}}catch(e){}}
