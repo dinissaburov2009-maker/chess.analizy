@@ -193,19 +193,19 @@ details.set summary::after{content:"+";float:right;color:var(--m)}details.set[op
   <div class="gobar"><button class="btn big" id="go">Анализировать партию</button></div>
   </div>
   <div id="m-play" class="mp" hidden>
-    <div><div class="lb">Режим</div>
+    <div hidden><div class="lb">Режим</div>
       <div class="seg" id="s-mode"><button data-v="eng">Против движка</button><button data-v="two">За обе стороны</button></div>
       <small id="s-mode-h"></small></div>
     <div id="s-sidebox"><div class="lb">Ваш цвет</div>
       <div class="seg" id="s-side"><button data-v="w">♔ Белые</button><button data-v="b">♚ Чёрные</button><button data-v="r">🎲 Случайно</button></div></div>
     <div class="card ocfg"><b>Дебюты</b>
-      <small>Выберите заранее для обеих сторон. В партии фиолетовая стрелка покажет следующий ход вашей линии, а движок ответит по своей.</small>
-      <label class="fl2"><span><i class="sqw"></i>Белые играют</span><select id="ow"></select></label>
-      <label class="fl2"><span><i class="sqb"></i>Чёрные играют</span><select id="ob"></select></label>
+      <small>Выберите заранее свой дебют за оба цвета, они запомнятся. Потом достаточно выбрать цвет: нужный дебют включится сам, фиолетовая стрелка покажет ход.</small>
+      <label class="fl2"><span><i class="sqw"></i>Мой за белых</span><select id="ow"></select></label>
+      <label class="fl2"><span><i class="sqb"></i>Мой за чёрных</span><select id="ob"></select></label>
       <div id="opv"></div>
-      <label class="ck" id="oas-w"><input type="checkbox" id="oas"><span>Если у движка нет своего дебюта, он ходит по линии моего (чтобы мой дебют состоялся)</span></label>
+      <label class="ck" id="oas-w"><input type="checkbox" id="oas"><span>Соперник отвечает по линии моего дебюта (чтобы он состоялся)</span></label>
     </div>
-    <div class="card" id="s-strbox"><div class="gl-h" style="margin:0"><b>Сила движка</b><span id="elov"></span></div>
+    <div class="card" id="s-strbox"><div class="gl-h" style="margin:0"><b>Сила движка и подсказок</b><span id="elov"></span></div>
       <input type="range" id="elo" min="1320" max="3190" step="10">
       <div class="chips" id="s-elo"></div>
       <small id="elon"></small></div>
@@ -839,9 +839,10 @@ const OPN=[
 ['Защита Грюнфельда','b','d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Be3 Qa5 Qd2 O-O'],
 ].map(([n,s,l])=>({n,s,l:l.split(' ').map(x=>x.replace(/[+#]/g,''))}));
 const PC=Object.assign({mode:'eng',side:'w',ow:'',ob:'',assist:true,elo:1600},(()=>{try{return JSON.parse(localStorage.getItem('ca_pc')||'{}')}catch(e){return{}}})());
+PC.mode='two'; // соперник сам не ходит: обе стороны двигаете вы
 const savePC=()=>{try{localStorage.setItem('ca_pc',JSON.stringify(PC))}catch(e){}};
 const opOf=s=>{const v=s=='w'?PC.ow:PC.ob,o=v===''||v==null?null:OPN[+v];return o&&o.s==s?o:null};
-const effLine=(s,me,eng)=>opOf(s)||(eng&&PC.assist&&me&&me!=s?opOf(me):null); // у движка нет своего дебюта — подыгрываем линии игрока
+const effLine=(s,me,eng)=>s==me?opOf(s):(eng&&PC.assist&&me?opOf(me):null); // чужой стороне линия нужна только сопернику-движку
 const ply=k=>((k>>1)+1)+(k%2?'…':'.');
 const fmtLine=m=>m.map((x,j)=>(j%2?'':((j>>1)+1)+'.')+x).join(' ');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -849,7 +850,7 @@ const eloMs=e=>e?Math.round(Math.min(2200,250+(e-1320)*.9)):1500; // та же �
 let PS={sel:null,legal:[],promo:null};
 const LV={w:null,sp:null,caps:null,seq:0,gen:0,init:null,on:null,busy:false};
 const lineFor=s=>effLine(s,G.me,G.mode=='eng');
-const sideOk=()=>!G||G.mode!='eng'||new Chess(G.fen[G.i]).turn()==G.me;
+const sideOk=()=>!G||new Chess(G.fen[G.i]).turn()==G.me;
 const gOver=()=>!!G.resign||new Chess(G.fen[G.mv.length]).game_over();
 const engName=()=>!G.elo?'Stockfish · максимум':(LV.caps&&!LV.caps.lim)?'Stockfish · максимум (ограничение недоступно)':'Stockfish · '+G.elo;
 function engLabel(){const c=LV.caps,n=LV.sp?LV.sp.name:'Stockfish';
@@ -894,23 +895,28 @@ async function lvOpts(mpv,elo){const w=LV.w,c=LV.caps||{};
   await lvCmd('isready','readyok')}
 const lvSearch=(fen,go,info)=>new Promise(res=>{LV.busy=true;LV.on=l=>{if(l.startsWith('bestmove')){LV.on=null;res(l.split(' ')[1])}else if(info)info(l)};LV.w.postMessage('position fen '+fen);LV.w.postMessage(go)});
 
-async function lvGo(fen){ // подсказки игроку: полная сила, 3 линии
-  const id=++LV.seq;
+async function lvGo(fen){ // подсказки только за ваш цвет, на выбранном Эло
+  const id=++LV.seq,g=G;
   if(new Chess(fen).game_over()){lvStop();if(G&&G.play){G.R[G.i]=null;pdraw(false)}return}
   if(!await lvEnsure()||id!==LV.seq)return;
   await lvIdle();if(id!==LV.seq)return;
-  await lvOpts(3,0);if(id!==LV.seq)return;
-  const tw=fen.split(' ')[1]=='w'?1:-1,lines=[],need=Math.min(3,new Chess(fen).moves().length);let early=false;
-  lvSearch(fen,'go movetime 5000',l=>{
+  const elo=g.elo&&LV.caps&&LV.caps.lim?g.elo:0,n=elo?1:3;
+  await lvOpts(n,elo);if(id!==LV.seq)return;
+  const tw=fen.split(' ')[1]=='w'?1:-1,lines=[],need=Math.min(n,new Chess(fen).moves().length),ms=elo?eloMs(elo):5000;let early=false;
+  const to=setTimeout(()=>{if(id===LV.seq&&LV.busy&&LV.w)LV.w.postMessage('stop')},ms+5000);
+  lvSearch(fen,'go movetime '+ms,l=>{
     if(id!==LV.seq||!l.startsWith('info')||!/ score /.test(l)||/bound/.test(l)||!/ pv /.test(l))return;
     const mp=+(l.match(/multipv (\d+)/)||[0,1])[1],m=l.match(/score (cp|mate) (-?\d+)/),d=+(l.match(/ depth (\d+)/)||[0,0])[1];
-    if(!m)return;lines[mp-1]={sc:tw*(m[1]=='cp'?+m[2]:Math.sign(+m[2])*(30000-2*Math.abs(+m[2]))),pv:l.match(/ pv (.+)$/)[1].trim().split(/\s+/),d};
-    if(!early&&d>=14&&mp==need){early=true;lvShow(id,fen,lines)}}).then(()=>lvShow(id,fen,lines));
+    if(!m||mp>n)return;lines[mp-1]={sc:tw*(m[1]=='cp'?+m[2]:Math.sign(+m[2])*(30000-2*Math.abs(+m[2]))),pv:l.match(/ pv (.+)$/)[1].trim().split(/\s+/),d};
+    if(!elo&&!early&&d>=14&&mp==need){early=true;lvShow(id,fen,lines,0)}}).then(best=>{clearTimeout(to);
+    // при ограничении силы ход этого уровня приходит в bestmove, а в info остаётся сильнейший
+    if(elo){const u=normU(best,fen),a=lines[0];if(!u||u.length<4||!a)return;if(a.pv[0]!==u)a.pv=[u]}
+    lvShow(id,fen,lines,elo)});
 }
-function lvShow(id,fen,lines){
+function lvShow(id,fen,lines,elo){
   if(id!==LV.seq||!G||!G.play||G.fen[G.i]!==fen)return;
   const l=lines.filter(Boolean);if(!l.length)return;
-  G.R[G.i]={sc:l[0].sc,l};$('st').textContent='Подсказки: '+(LV.sp?LV.sp.name:'Stockfish')+' · полная сила · глубина '+l[0].d;pdraw(false);
+  G.R[G.i]={sc:l[0].sc,l};$('st').textContent='Подсказки: '+(LV.sp?LV.sp.name:'Stockfish')+' · '+(elo?'Elo '+Math.max(LV.caps.min,Math.min(LV.caps.max,elo)):'полная сила')+' · глубина '+l[0].d;pdraw(false);
 }
 async function engTurn(){ // ход соперника: сначала линия дебюта, потом движок с ограничением силы
   const g=G,i=g.i,fen=g.fen[i],key=i+fen;if(g.think===key)return;g.think=key;
@@ -933,9 +939,9 @@ function lvSync(){if(!G||!G.play)return;
 
 function startPlay(){
   savePC();JOB++;stopPlay();if(W){W.terminate();W=null}unlock();lvStop();if(LV.w)LV.w.postMessage('ucinewgame');
-  els.forEach(o=>o.el.remove());els=[];msg('');hint=false;$('bh').classList.remove('on');
-  const eng=PC.mode=='eng',me=!eng?'w':PC.side=='r'?(Math.random()<.5?'w':'b'):PC.side,elo=PC.elo>=3190?0:PC.elo,nm=elo?'Stockfish · '+elo:'Stockfish · максимум';
-  G={play:true,mode:PC.mode,me,elo,mv:[],fen:[new Chess().fen()],i:0,fl:eng&&me=='b',hd:{White:eng?(me=='w'?'Вы':nm):'Белые',Black:eng?(me=='b'?'Вы':nm):'Чёрные'},R:[],A:[],bk:[],opn:[],acc:null,done:true,clk:null,resign:null,think:null,eerr:0};
+  els.forEach(o=>o.el.remove());els=[];msg('');hint=true;$('bh').classList.add('on');
+  const eng=PC.mode=='eng',me=PC.side=='r'?(Math.random()<.5?'w':'b'):PC.side,elo=PC.elo>=3190?0:PC.elo,nm=elo?'Stockfish · '+elo:'Stockfish · максимум';
+  G={play:true,mode:PC.mode,me,elo,mv:[],fen:[new Chess().fen()],i:0,fl:me=='b',hd:{White:eng?(me=='w'?'Вы':nm):'Белые',Black:eng?(me=='b'?'Вы':nm):'Чёрные'},R:[],A:[],bk:[],opn:[],acc:null,done:true,clk:null,resign:null,think:null,eerr:0};
   PS={sel:null,legal:[],promo:null};$('pr').hidden=true;$('st').textContent='';
   $('home').hidden=true;$('rev').hidden=false;setMode(true);$('ps').hidden=$('prm').hidden=!eng;
   buildSq();moves();pdraw(false);lvSync();
@@ -961,7 +967,7 @@ function bookMove(s,i){ // следующий ход линии для стор�
 function opCard(){
   const h=G.mv.slice(0,G.i).map(m=>m.san.replace(/[+#]/g,'')),rows=[];
   for(const s of ['w','b']){const o=lineFor(s);if(!o)continue;
-    const eng=G.mode=='eng',mine=!eng||s==G.me,who=eng?(s==G.me?'Ваш дебют':'Дебют движка'):(s=='w'?'Белые':'Чёрные'),sub=opOf(s)?'':' (по линии вашего дебюта)',
+    const eng=G.mode=='eng',mine=s==G.me,who=mine?'Ваш дебют':'Дебют движка',sub=mine?'':' (по линии вашего дебюта)',
       k=h.findIndex((x,j)=>j<o.l.length&&x!=o.l[j]);let col,txt;
     if(k>=0){col='#f7c631';txt='вне линии: на ходу '+ply(k)+' сыграно '+h[k]+' вместо '+o.l[k]}
     else if(h.length>=o.l.length){col='#81b64c';txt='линия пройдена полностью ✓'}
@@ -1001,7 +1007,7 @@ function pdraw(anim){
   if(G.eerr)s='Движок не ответил (нет интернета или он не загрузился)';
   $('card').innerHTML=`<div><div class="ct">${t}</div><div class="cs">${s}</div>${G.eerr?'<button class="btn" id="retry" style="margin-top:8px">Повторить ход движка</button>':''}</div>`;
   let L;
-  if(!hint)L='<span style="color:var(--m)">Нажми «Подсказки», чтобы видеть лучшие ходы и оценку (Stockfish на полной силе)</span>';
+  if(!hint)L='<span style="color:var(--m)">Нажми «Подсказки», чтобы видеть ходы за ваш цвет</span>';
   else if(over)L='';
   else if(!sideOk())L='<span style="color:var(--m)">Ход соперника — подсказки скрыты</span>';
   else if(r&&r.l.length)L=r.l.map(x=>`<div><b>${fmt(x.sc)}</b><span><small>${est(i,x.pv[0])}</small> ${pvSan(fen[i],x.pv)}</span></div>`).join('');
@@ -1066,26 +1072,19 @@ function setMTab(m){document.querySelectorAll('#mtabs button').forEach(b=>b.clas
 $('mtabs').onclick=e=>{const b=e.target.closest('[data-m]');if(b)setMTab(b.dataset.m)};
 const segOn=(id,v)=>document.querySelectorAll('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v==v));
 function opPreview(){
-  const eng=PC.mode=='eng',me=eng&&PC.side!='r'?PC.side:null,L={w:effLine('w',me,eng),b:effLine('b',me,eng)};
-  if(!L.w&&!L.b)return '<small>Дебют не выбран — партия пойдёт без подготовленных линий.</small>';
-  const m=[];let why='';
-  for(let i=0;i<60;i++){const s=i%2?'b':'w',o=L[s];
-    if(!o){why=(s=='w'?'у белых':'у чёрных')+' нет линии — дальше свободная игра';break}
-    if(i>=o.l.length){why='линия '+(s=='w'?'белых':'чёрных')+' закончилась — дальше свободная игра';break}
-    const k=m.findIndex((x,j)=>x!=o.l[j]);
-    if(k>=0){why='линии расходятся на ходу '+ply(k)+' ('+(k%2?'чёрные':'белые')+' играют '+m[k]+', а ждали '+o.l[k]+') — дальше свободная игра';break}
-    m.push(o.l[i])}
-  return (m.length?'<b>Ожидаемое начало:</b> '+fmtLine(m)+'<br>':'')+'<small>'+(why?why.charAt(0).toUpperCase()+why.slice(1)+'.':'')+(eng&&PC.side=='r'&&PC.assist?' Подыгрывание включится после выбора цвета.':'')+'</small>';
+  if(PC.side=='r')return '<small>Дебют включится после того, как выпадет цвет.</small>';
+  const o=opOf(PC.side),c=PC.side=='w'?'белых':'чёрных';
+  return o?'<b>За '+c+': '+esc(o.n)+'</b><br><small>'+fmtLine(o.l)+'</small>':'<small>За '+c+' дебют не выбран.</small>';
 }
 function fillOps(){const f=s=>'<option value="">Свободно (без дебюта)</option>'+OPN.map((o,i)=>o.s==s?'<option value="'+i+'">'+esc(o.n)+'</option>':'').join('');$('ow').innerHTML=f('w');$('ob').innerHTML=f('b')}
 function renderSetup(){
   const eng=PC.mode=='eng',unl=PC.elo>=3190;
   segOn('s-mode',PC.mode);segOn('s-side',PC.side);$('ow').value=PC.ow;$('ob').value=PC.ob;$('oas').checked=!!PC.assist;
-  $('s-sidebox').hidden=!eng;$('s-strbox').hidden=!eng;$('oas-w').hidden=!eng;
-  $('s-mode-h').textContent=eng?'Вы играете одну сторону, движок — другую.':'Вы двигаете фигуры за обе стороны, движок только подсказывает.';
+  $('s-sidebox').hidden=false;$('s-strbox').hidden=false;$('oas-w').hidden=!eng;
+  $('s-mode-h').textContent=eng?'Вы играете одну сторону, движок — другую.':'Вы двигаете фигуры за обе стороны, движок подсказывает только за ваш цвет.';
   $('elo').value=PC.elo;$('elov').textContent=unl?'максимум, без ограничения':'Elo '+PC.elo;
   document.querySelectorAll('#s-elo .chip').forEach(b=>b.classList.toggle('on',+b.dataset.v==PC.elo));
-  $('elon').textContent='Это встроенное ограничение Stockfish (UCI_LimitStrength + UCI_Elo, шкала 1320–3190), а не самодельная имитация. Подсказки всегда на полной силе. Шкала Stockfish не равна рейтингу Chess.com или Lichess — это ориентир.';
+  $('elon').textContent='Это встроенное ограничение Stockfish (UCI_LimitStrength + UCI_Elo, шкала 1320–3190), а не самодельная имитация. Подсказки идут на этом же уровне и только за ваш цвет. Шкала Stockfish не равна рейтингу Chess.com или Lichess — это ориентир.';
   $('opv').innerHTML=opPreview();$('pgo').textContent=eng?'Начать партию':'Начать игру';
 }
 $('s-elo').innerHTML=[1320,1500,1600,1800,2000,2400,2800,3190].map(v=>`<button class="chip" data-v="${v}">${v>=3190?'Макс':v}</button>`).join('');
