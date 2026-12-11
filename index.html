@@ -206,7 +206,7 @@ details.set summary::after{content:"+";float:right;color:var(--m)}details.set[op
       <label class="ck" id="oas-w"><input type="checkbox" id="oas"><span>Соперник отвечает по линии моего дебюта (чтобы он состоялся)</span></label>
     </div>
     <div class="card" id="s-strbox"><div class="gl-h" style="margin:0"><b>Сила движка и подсказок</b><span id="elov"></span></div>
-      <input type="range" id="elo" min="1320" max="3190" step="10">
+      <input type="range" id="elo" min="500" max="3190" step="10">
       <div class="chips" id="s-elo"></div>
       <small id="elon"></small></div>
     <div class="gobar"><button class="btn big" id="pgo">Начать партию</button></div>
@@ -900,23 +900,31 @@ async function lvGo(fen){ // подсказки только за ваш цве�
   if(new Chess(fen).game_over()){lvStop();if(G&&G.play){G.R[G.i]=null;pdraw(false)}return}
   if(!await lvEnsure()||id!==LV.seq)return;
   await lvIdle();if(id!==LV.seq)return;
-  const elo=g.elo&&LV.caps&&LV.caps.lim?g.elo:0,n=elo?1:3;
+  const weak=g.elo&&g.elo<1320,elo=!weak&&g.elo&&LV.caps&&LV.caps.lim?g.elo:0,n=weak?20:elo?1:3;
   await lvOpts(n,elo);if(id!==LV.seq)return;
   const tw=fen.split(' ')[1]=='w'?1:-1,lines=[],need=Math.min(n,new Chess(fen).moves().length),ms=elo?eloMs(elo):5000;let early=false;
   const to=setTimeout(()=>{if(id===LV.seq&&LV.busy&&LV.w)LV.w.postMessage('stop')},ms+5000);
-  lvSearch(fen,'go movetime '+ms,l=>{
+  lvSearch(fen,weak?'go depth '+(1+Math.floor((g.elo-500)/200)):'go movetime '+ms,l=>{
     if(id!==LV.seq||!l.startsWith('info')||!/ score /.test(l)||/bound/.test(l)||!/ pv /.test(l))return;
     const mp=+(l.match(/multipv (\d+)/)||[0,1])[1],m=l.match(/score (cp|mate) (-?\d+)/),d=+(l.match(/ depth (\d+)/)||[0,0])[1];
     if(!m||mp>n)return;lines[mp-1]={sc:tw*(m[1]=='cp'?+m[2]:Math.sign(+m[2])*(30000-2*Math.abs(+m[2]))),pv:l.match(/ pv (.+)$/)[1].trim().split(/\s+/),d};
-    if(!elo&&!early&&d>=14&&mp==need){early=true;lvShow(id,fen,lines,0)}}).then(best=>{clearTimeout(to);
+    if(!weak&&!elo&&!early&&d>=14&&mp==need){early=true;lvShow(id,fen,lines,0)}}).then(best=>{clearTimeout(to);
     // при ограничении силы ход этого уровня приходит в bestmove, а в info остаётся сильнейший
     if(elo){const u=normU(best,fen),a=lines[0];if(!u||u.length<4||!a)return;if(a.pv[0]!==u)a.pv=[u]}
+    if(weak){const p=weakPick(lines.filter(Boolean),tw,g.elo);if(p)lvShow(id,fen,[p],g.elo);return}
     lvShow(id,fen,lines,elo)});
+}
+// ниже 1320 у Stockfish ограничения нет: берём неглубокий расчёт и нарочно выбираем ход послабее
+function weakPick(l,tw,elo){
+  if(!l.length)return null;
+  const T=60+(1320-elo)*.3,best=Math.max(...l.map(x=>tw*x.sc)),w=l.map(x=>Math.exp(-Math.min(1000,best-tw*x.sc)/T));
+  let k=Math.random()*w.reduce((a,b)=>a+b,0),i=0;while(i<l.length-1&&(k-=w[i])>0)i++;
+  return{...l[i],sc:tw*best};
 }
 function lvShow(id,fen,lines,elo){
   if(id!==LV.seq||!G||!G.play||G.fen[G.i]!==fen)return;
   const l=lines.filter(Boolean);if(!l.length)return;
-  G.R[G.i]={sc:l[0].sc,l};$('st').textContent='Подсказки: '+(LV.sp?LV.sp.name:'Stockfish')+' · '+(elo?'Elo '+Math.max(LV.caps.min,Math.min(LV.caps.max,elo)):'полная сила')+' · глубина '+l[0].d;pdraw(false);
+  G.R[G.i]={sc:l[0].sc,l};$('st').textContent='Подсказки: '+(LV.sp?LV.sp.name:'Stockfish')+' · '+(elo?(elo<1320?'≈':'')+'Elo '+elo:'полная сила')+' · глубина '+l[0].d;pdraw(false);
 }
 async function engTurn(){ // ход соперника: сначала линия дебюта, потом движок с ограничением силы
   const g=G,i=g.i,fen=g.fen[i],key=i+fen;if(g.think===key)return;g.think=key;
@@ -1084,10 +1092,10 @@ function renderSetup(){
   $('s-mode-h').textContent=eng?'Вы играете одну сторону, движок — другую.':'Вы двигаете фигуры за обе стороны, движок подсказывает только за ваш цвет.';
   $('elo').value=PC.elo;$('elov').textContent=unl?'максимум, без ограничения':'Elo '+PC.elo;
   document.querySelectorAll('#s-elo .chip').forEach(b=>b.classList.toggle('on',+b.dataset.v==PC.elo));
-  $('elon').textContent='Это встроенное ограничение Stockfish (UCI_LimitStrength + UCI_Elo, шкала 1320–3190), а не самодельная имитация. Подсказки идут на этом же уровне и только за ваш цвет. Шкала Stockfish не равна рейтингу Chess.com или Lichess — это ориентир.';
+  $('elon').textContent='Это встроенное ограничение Stockfish (UCI_LimitStrength + UCI_Elo, шкала 1320–3190). Уровни 500–1310 — приближённая имитация: движок считает неглубоко и нарочно ошибается. Подсказки идут на этом же уровне и только за ваш цвет. Шкала Stockfish не равна рейтингу Chess.com или Lichess — это ориентир.';
   $('opv').innerHTML=opPreview();$('pgo').textContent=eng?'Начать партию':'Начать игру';
 }
-$('s-elo').innerHTML=[1320,1500,1600,1800,2000,2400,2800,3190].map(v=>`<button class="chip" data-v="${v}">${v>=3190?'Макс':v}</button>`).join('');
+$('s-elo').innerHTML=[500,800,1000,1320,1600,2000,2400,3190].map(v=>`<button class="chip" data-v="${v}">${v>=3190?'Макс':v}</button>`).join('');
 $('s-mode').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.mode=b.dataset.v;savePC();renderSetup()}};
 $('s-side').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.side=b.dataset.v;savePC();renderSetup()}};
 $('s-elo').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.elo=+b.dataset.v;savePC();renderSetup()}};
