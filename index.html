@@ -345,7 +345,13 @@ async function spawnFull(say){
   if(done!==99076105){try{await caches.delete('ca1')}catch(e){}throw new Error('движок скачан не полностью')}
   const wu=URL.createObjectURL(new Blob(part,{type:'application/wasm'}));
   const t=Math.max(2,Math.min((navigator.hardwareConcurrency||4)-1,MOB?6:16));
-  return{w:new Worker('sf/stockfish-19.js#'+encodeURIComponent(wu)),name:'Stockfish 19 Полный · '+t+' потоков',threads:t,full:true};
+  $('st').textContent='Движок скачан, запускается…';
+  const w=new Worker('sf/stockfish-19.js#'+encodeURIComponent(wu));
+  await new Promise((ok,no)=>{const fail=m=>{clearTimeout(tm);w.terminate();no(new Error(m))},tm=setTimeout(()=>fail('не ответил за 90 секунд'),90000);
+    w.onerror=e=>fail('ошибка запуска: '+(e&&e.message||'нехватка памяти?'));
+    w.onmessage=e=>{if(String(e.data).startsWith('uciok')){clearTimeout(tm);w.onerror=null;ok()}};
+    w.postMessage('uci')});
+  return{w,name:'Stockfish 19 Полный · '+t+' потоков',threads:t,full:true};
 }
 async function spawn(kind,say){
   ERR=[];
