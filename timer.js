@@ -59,22 +59,34 @@ function tmrPaint(){
       if(G.think&&G.botEnd>Date.now())txt='⏱ соперник '+((G.botEnd-Date.now())/1000).toFixed(1)+' с';
     }else if(hint&&sideOk()){
       const x=target();
-      if(!x)txt='⏳ ищу ход…';
+      if(!x){const why=$('st').textContent;txt='⏳ '+(Date.now()-stuckAt>4000&&why?why.slice(0,34):'ищу ход…')}
       else{const left=(x.dl-(Date.now()-G.hT0))/1000,mv=PC.hide&&left>0?'':' · '+san1(fen,x.u)+(x.book?' · дебют':'');
         done=left<=0;txt=(done?'✓ ходи':'⏱ '+left.toFixed(1)+' с')+mv}
     }
   }
   e.textContent=txt;e.hidden=!txt;e.classList.toggle('go',done);
 }
-let stuckKey='',stuckAt=0;
+let stuckKey='',stuckAt=0,stuckSt='',stuckN=0;
+for(const c of 'wb')for(const p of 'pnbrqk'){const im=new Image();im.src='pieces/'+c+p+'.svg'} // фигуры грузим заранее
+async function maiaOnly(){ // Stockfish не отвечает: ход подсказывает одна Maia
+  const g=G,i=g.i,fen=g.fen[i],net=await maEnsure();if(!net||G!==g||g.i!==i||g.R[i])return;
+  const l=Maia.predict(net,g.fen.slice(0,i+1),maLegal(fen)).moves.slice(0,3).map(m=>({pv:[m.uci],sc:0,mp:m.p,d:0,dl:0}));
+  l[0].dl=thinkSec(i,fen,l[0],0,l,g.elo)*1000;g.R[i]={sc:0,l};pdraw(false);
+}
 setInterval(()=>{
   if(!G||!G.play){const e=$('tmr');if(e)e.hidden=true;return}
   ckSync();ckPaint();tmrPaint();
   const t=target(),lk=G.fen[G.i]+(shown(t)?t.u:'');
   if(lk!==litKey){litKey=lk;$('arr').innerHTML=hintParts().ar}
-  // страховка: если подсказка не появилась за 15 с, запускаем поиск заново
-  const need=hint&&!G.resign&&sideOk()&&!G.R[G.i]&&!new Chess(G.fen[G.i]).game_over(),key=need?G.fen[G.i]:'';
-  if(key!==stuckKey){stuckKey=key;stuckAt=Date.now()}else if(key&&Date.now()-stuckAt>15000){stuckAt=Date.now();lvSync()}
+  // страховка: нет подсказки — через 8 с спрашиваем Maia, после 30 с тишины перезапускаем движок
+  const need=hint&&!G.resign&&sideOk()&&!G.R[G.i]&&!new Chess(G.fen[G.i]).game_over(),key=need?G.fen[G.i]:'',st=$('st').textContent;
+  if(key!==stuckKey){stuckKey=key;stuckAt=Date.now();stuckSt=st;stuckN=0}
+  else if(key){
+    const t=Date.now()-stuckAt;
+    if(PC.eng!='sf'&&stuckN==0&&t>8000){stuckN=1;maiaOnly()}
+    if(st!==stuckSt){stuckSt=st;stuckAt=Date.now()} // идёт загрузка — не мешаем
+    else if(t>30000){stuckAt=Date.now();stuckN=0;lvKill();lvSync()}
+  }
 },100);
 
 /* ---- дебюты: запасные ветки и перестановки ходов ---- */

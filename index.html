@@ -6,7 +6,8 @@
 <meta name="theme-color" content="#262421">
 <title>Chess Analyzer — разбор партий</title>
 <script src="coi-serviceworker.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="chess.min.js"></script>
+<script>window.Chess||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"><\/script>')</script>
 <script src="maia.js"></script>
 <style>
 :root{--bg:#262421;--p:#312e2b;--p2:#3d3a37;--t:#fff;--m:#a7a6a2;--g:#81b64c;--l:#eeeed2;--d:#769656}
@@ -510,8 +511,8 @@ function grade(j,RR){
 const xy=sq=>{const c=sq.charCodeAt(0)-97,r=8-sq[1];return G.fl?[7-c,7-r]:[c,r]};
 function buildSq(){let h='';for(let y=0;y<8;y++)for(let x=0;x<8;x++){const c=G.fl?7-x:x,r=G.fl?7-y:y;
   h+=`<div class="${(c+r)%2?'dk':'lt'}">${x==0?`<s class="r">${8-r}</s>`:''}${y==7?`<s class="f">${'abcdefgh'[c]}</s>`:''}</div>`}$('sq').innerHTML=h}
-function mkPiece(code){const d=document.createElement('div');d.className='pc';const im=new Image();im.draggable=false;im.src=PU+code+'.png';
-  im.onerror=()=>{im.onerror=null;im.src=PF+code[0]+code[1].toUpperCase()+'.png'};d.append(im);$('board').append(d);return{el:d,code,sq:-1}}
+function mkPiece(code){const d=document.createElement('div');d.className='pc';const im=new Image();im.draggable=false;im.src='pieces/'+code+'.svg';
+  im.onerror=()=>{im.onerror=()=>{im.onerror=null;im.src=PF+code[0]+code[1].toUpperCase()+'.png'};im.src=PU+code+'.png'};d.append(im);$('board').append(d);return{el:d,code,sq:-1}}
 function place(o,sq){o.sq=sq;const c=sq%8,r=sq>>3,x=G.fl?7-c:c,y=G.fl?7-r:r;o.el.style.transform=`translate(${x*100}%,${y*100}%)`}
 function sync(fen,anim){
   const bd=$('board'),map={};

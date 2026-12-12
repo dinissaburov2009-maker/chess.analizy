@@ -4,7 +4,9 @@ if(typeof window==='undefined'){
   self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
   self.addEventListener('fetch',e=>{
     const r=e.request;if(r.cache==='only-if-cached'&&r.mode!=='same-origin')return;
-    e.respondWith(fetch(r).then(res=>{
+    const heavy=r.method==='GET'&&/\/(pieces|maia|sf)\/|chess\.min\.js$/.test(r.url);
+    const get=heavy?caches.open('static1').then(c=>c.match(r).then(hit=>hit||fetch(r).then(x=>{if(x.status===200)c.put(r,x.clone());return x}))):fetch(r);
+    e.respondWith(get.then(res=>{
       if(res.status===0)return res;
       const h=new Headers(res.headers);
       h.set('Cross-Origin-Embedder-Policy','credentialless');
