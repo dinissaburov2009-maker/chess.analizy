@@ -407,6 +407,11 @@ async function spawnFull(say){
     w.postMessage('uci')});
   return{w,name:'Stockfish 19 Полный · '+t+' потоков',threads:t,full:true};
 }
+let noMT=false; // многопоточный движок не заработал: больше не пробуем
+const alive=(w,ms)=>new Promise(res=>{const end=v=>{clearTimeout(tm);w.onerror=w.onmessage=null;res(v)},tm=setTimeout(()=>end(false),ms);
+  w.onerror=()=>end(false);w.onmessage=e=>{if(String(e.data).startsWith('uciok'))end(true)};w.postMessage('uci')});
+// движок не ответил на stop: перезапускаем без потоков
+function lvDead(){noMT=true;lvKill();if(G){G.think=null;lvSync()}}
 async function spawn(kind,say){
   ERR=[];
   if(kind=='full'){
@@ -414,8 +419,8 @@ async function spawn(kind,say){
     if(window.crossOriginIsolated){try{return await spawnFull(say)}catch(e){why=String(e&&e.message||e)}}
     const sp=await spawn('lite19',say);sp.name+=' (полный не запущен: '+why+')';return sp;
   }
-  if(window.crossOriginIsolated&&kind!='lite18'&&kind!='lite16'){try{const h=await fetch('sf/stockfish-19-lite.js',{method:'HEAD'});
-    if(h.ok){const t=Math.max(2,Math.min((navigator.hardwareConcurrency||4)-1,16));return{w:new Worker('sf/stockfish-19-lite.js'),name:'Stockfish 19 Lite · '+t+' потоков',threads:t}}}catch(e){}}
+  if(window.crossOriginIsolated&&!noMT&&kind!='lite18'&&kind!='lite16'){try{const h=await fetch('sf/stockfish-19-lite.js',{method:'HEAD'});
+    if(h.ok){const t=Math.max(2,Math.min((navigator.hardwareConcurrency||4)-1,16)),w=new Worker('sf/stockfish-19-lite.js');if(await alive(w,30000))return{w,name:'Stockfish 19 Lite · '+t+' потоков',threads:t};noMT=true;w.terminate()}}catch(e){}}
   for(const [pkg,file,name] of ENGS[kind]){
     for(const mi of (file=='stockfish-19-single'?[0,3]:[0,1,2,3])){
       const base=MIR[mi]+pkg+'/bin/'+file;
@@ -920,7 +925,7 @@ async function lvGo(fen){ // подсказки только за ваш цве�
   const human=!!g.elo,mm=human&&PC.eng!='sf',legal=new Chess(fen).moves().length,n=human?Math.min(mm?10:8,legal):3;
   await lvOpts(n,0);if(id!==LV.seq)return; // всегда полная сила: слабый уровень имитируем отбором ходов, а не слабым расчётом
   const tw=fen.split(' ')[1]=='w'?1:-1,lines=[],need=Math.min(n,legal),ms=human?(MOB?1100:1500):5000;let early=false;
-  const to=setTimeout(()=>{if(id===LV.seq&&LV.busy&&LV.w)LV.w.postMessage('stop')},ms+5000);
+  const to=setTimeout(()=>{if(id===LV.seq&&LV.busy&&LV.w){LV.w.postMessage('stop');setTimeout(()=>{if(id===LV.seq&&LV.busy)lvDead()},3000)}},ms+5000);
   lvSearch(fen,'go movetime '+ms,l=>{
     if(id!==LV.seq||!l.startsWith('info')||!/ score /.test(l)||/bound/.test(l)||!/ pv /.test(l))return;
     const mp=+(l.match(/multipv (\d+)/)||[0,1])[1],m=l.match(/score (cp|mate) (-?\d+)/),d=+(l.match(/ depth (\d+)/)||[0,0])[1];
@@ -972,7 +977,7 @@ async function engTurn(){ // ход соперника: сначала лини�
     else{
     if(!await lvEnsure()){if(ok()){g.think=null;g.eerr=1;pdraw(false)}return}
     if(!ok())return;await lvIdle();if(!ok())return;await lvOpts(1,g.elo);if(!ok())return;
-    const ms=eloMs(g.elo),to=setTimeout(()=>{if(LV.busy&&LV.w)LV.w.postMessage('stop')},ms+5000);
+    const ms=eloMs(g.elo),to=setTimeout(()=>{if(ok()&&LV.busy&&LV.w){LV.w.postMessage('stop');setTimeout(()=>{if(ok()&&LV.busy)lvDead()},3000)}},ms+5000);
     $('st').textContent=engLabel();
     const t0=Date.now(),r=await lvSearch(fen,'go movetime '+ms);clearTimeout(to);if(!ok())return;
     u=normU(r,fen);if(!u||u.length<4){g.think=null;g.eerr=1;pdraw(false);return}
