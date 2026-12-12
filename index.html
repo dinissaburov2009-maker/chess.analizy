@@ -1095,7 +1095,7 @@ function hintParts(){ // стрелки и список подсказок: те
   const {i,fen}=G,ch=new Chess(fen[i]),over=ch.game_over()||!!G.resign,r=hint?G.R[i]:null,ok=hint&&sideOk()&&!over;
   let ar='',L='';
   const om=!over&&sideOk()?bookMove(ch.turn(),i):null,bk=ok?bookRows(i):[];
-  if(ok&&r&&r.l.length)[2,1,0].forEach(k=>{if(r.l[k]&&lnVis(r.l[k]))ar+=arrow(r.l[k].pv[0],['#81b64c','#5c8bb0','#c9a24b'][k])});
+  if(ok&&r&&r.l.length)[2,1,0].forEach(k=>{if(r.l[k]&&lnVis(r.l[k]))ar+=arrow(r.l[k].pv[0],(r.l[k].mp!=null?['#ff9f2e','#ffc078','#c96f12']:['#81b64c','#5c8bb0','#c9a24b'])[k])});
   if(om)ar+=arrow(om.from+om.to,'#b36ae2');else if(bk[0])ar+=arrow(bk[0].u,'#b36ae2');
   if(!hint)L='<span style="color:var(--m)">Нажми «Подсказки», чтобы видеть ходы за ваш цвет</span>';
   else if(over)L='';
