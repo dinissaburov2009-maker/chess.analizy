@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Второй экран</title>
+<style>
+  :root{--bg:#161512;--panel:#262421;--fg:#e8e6e3;--mut:#9a9792;--l:#ecd9b0;--d:#b58863}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.35 system-ui,sans-serif}
+  body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  #top{display:flex;gap:10px;align-items:center;padding:8px 10px;background:var(--panel);font-size:13px}
+  #dot{width:10px;height:10px;border-radius:50%;background:#777;flex:none}
+  #dot.on{background:#2ecc71} #dot.wait{background:#e69500}
+  #conn{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #bw{position:relative;width:min(100vw,62vh);aspect-ratio:1;margin:0 auto;user-select:none}
+  #board{display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);width:100%;height:100%}
+  .sq{position:relative;display:flex}
+  .sq.l{background:var(--l)} .sq.d{background:var(--d)}
+  .sq img{width:100%;height:100%;pointer-events:none}
+  .sq i{position:absolute;font:700 10px/1 system-ui;font-style:normal;opacity:.7;color:#333}
+  .sq i.r{left:2px;top:2px} .sq i.f{right:2px;bottom:2px}
+  #arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  #info{padding:8px 10px}
+  #turn{font-weight:700;margin-bottom:4px}
+  .ln{padding:4px 0;border-top:1px solid #333;word-break:break-word}
+  .ln b{color:#7fd48f} .ln.m b{color:#6db3ff} .mut{color:var(--mut)}
+  #note{color:#e8b45a;margin:4px 0}
+  details{padding:4px 10px 14px} summary{cursor:pointer;color:var(--mut);padding:6px 0}
+  .g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:2px}
+  select,input,button{font:inherit;padding:8px;border-radius:6px;border:1px solid #444;background:#1e1c1a;color:var(--fg)}
+  button{background:#3a5f2a;border-color:#4d7a38}
+  .fenrow{display:flex;gap:6px;margin-top:8px} .fenrow input{flex:1;min-width:0}
+</style>
+</head>
+<body>
+
+<div id="top"><span id="dot"></span><span id="conn">Подключаюсь…</span></div>
+
+<div id="bw">
+  <div id="board"></div>
+  <!-- Слой со стрелками: система координат 8×8, одна клетка = 1 единица -->
+  <svg id="arrows" viewBox="0 0 8 8">
+    <defs>
+      <marker id="hg" markerWidth="4" markerHeight="4" refX="2" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4z" fill="#2e9e44"/></marker>
+      <marker id="hy" markerWidth="4" markerHeight="4" refX="2" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4z" fill="#d9a800"/></marker>
+      <marker id="hb" markerWidth="4" markerHeight="4" refX="2" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4z" fill="#2f7fd6"/></marker>
+    </defs>
+    <g id="alayer"></g>
+  </svg>
+</div>
+
+<div id="info">
+  <div id="turn">Жду позицию с планшета…</div>
+  <div id="note"></div>
+  <div id="lines"></div>
+</div>
+
+<details>
+  <summary>Настройки</summary>
+  <div class="g">
+    <label>Мой цвет
+      <select id="mine"><option value="any">Любой (всегда считать)</option><option value="w">Белые</option><option value="b">Чёрные</option></select></label>
+    <label>Движок
+      <select id="eng"><option value="both">Stockfish + Maia</option><option value="sf">Только Stockfish</option><option value="maia">Только Maia</option></select></label>
+    <label>Уровень Maia
+      <select id="maia"></select></label>
+    <label>Линий Stockfish
+      <select id="pv"><option>1</option><option>2</option><option>3</option></select></label>
+    <label>Время на ход
+      <select id="ms"><option value="1000">1 с</option><option value="3000">3 с</option><option value="6000">6 с</option><option value="12000">12 с</option></select></label>
+    <label>Доска
+      <button id="flip" type="button">Перевернуть</button></label>
+  </div>
+  <label style="margin-top:8px">Топик (вставь в скрипт на планшете)
+    <input id="topic" readonly onclick="this.select()"></label>
+  <div class="fenrow">
+    <input id="fen" placeholder="Вставить FEN вручную (для проверки)">
+    <button id="go" type="button">OK</button>
+  </div>
+</details>
+
+<script src="coi-serviceworker.js"></script>
+<script src="chess.min.js"></script>
+<script src="maia.js"></script>
+<script>
+'use strict';
+/* =====================================================================
+   second-screen.html — интерфейс «второго экрана» на телефоне
+
+   Поток данных:
+     планшет ──FEN──▶ server.js ──WebSocket──▶ эта страница
+        │                                         │ рисует доску,
+        │                                         │ запускает Stockfish и Maia
+        ◀────── квитанция (hint) ◀── server.js ◀──┘ шлёт найденный ход
+
+   Файлы проекта используются те же, что и в index.html:
+     chess.min.js, maia.js, maia/*.pb.gz, sf/stockfish-19-lite.js, pieces/*.svg
+   ===================================================================== */
+
+const $ = id => document.getElementById(id);
+
+// ---------------------------------------------------------------------
+// Настройки (запоминаются в localStorage)
+// ---------------------------------------------------------------------
+const LS = 'ss_cfg_v1';
+const cfg = Object.assign(
+  { mine: 'any', eng: 'both', maia: 1500, pv: 3, ms: 3000, flip: false },
+  (() => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } })()
+);
+const saveCfg = () => { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch (e) {} };
+
+// Заполняем выбор уровня Maia и выставляем сохранённые значения
+$('maia').innerHTML = Maia.levels.map(l => `<option>${l}</option>`).join('');
+for (const k of ['mine', 'eng', 'maia', 'pv', 'ms']) {
+  $(k).value = cfg[k];
+  $(k).onchange = () => { cfg[k] = isNaN(+$(k).value) ? $(k).value : +$(k).value; saveCfg(); onSettingsChanged(k); };
+}
+$('flip').onclick = () => { cfg.flip = !cfg.flip; saveCfg(); redraw(); };
+
+// ---------------------------------------------------------------------
+// Состояние текущей позиции
+// ---------------------------------------------------------------------
+let CUR = null;          // текущий FEN
+let HIST = [];           // последние FEN (до 8) — Maia лучше работает с историей позиций
+const ST = { sf: [], maia: null, note: '' }; // результаты расчёта для CUR
+
+const posKey = f => f.split(' ').slice(0, 2).join(' '); // «расстановка + чей ход»
+
+// Достижима ли позиция next одним ходом из prev? (чтобы вести историю партии)
+function reaches(prev, next) {
+  const c = new Chess(); if (!c.load(prev)) return false;
+  const want = posKey(next);
+  for (const m of c.moves()) { c.move(m); const ok = posKey(c.fen()) === want; c.undo(); if (ok) return true; }
+  return false;
+}
+
+// UCI-ход ('e2e4') → SAN ('e4') в данной позиции
+function toSan(fen, uci) {
+  try {
+    const c = new Chess(); c.load(fen);
+    const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    return m ? m.san : uci;
+  } catch (e) { return uci; }
+}
+
+// Линия движка (UCI) → «1. Nf3 d5 2. d4 …» (не более n полуходов)
+function pvToSan(fen, pv, n = 6) {
+  const c = new Chess(); if (!c.load(fen)) return '';
+  const p = fen.split(' '); let num = +p[5] || 1, white = p[1] === 'w', out = [];
+  for (const u of pv.slice(0, n)) {
+    const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+    if (!m) break;
+    out.push((white ? num + '. ' : (out.length ? '' : num + '… ')) + m.san);
+    if (!white) num++; white = !white;
+  }
+  return out.join(' ');
+}
+
+// Оценка с точки зрения БЕЛЫХ: +0.34 / −1.20 / #3
+function fmtEval(l) {
+  if (l.mate != null) return (l.mate > 0 ? '+M' : '−M') + Math.abs(l.mate);
+  const v = l.cp / 100; return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
+}
+
+// ---------------------------------------------------------------------
+// Рисование доски и стрелок
+// ---------------------------------------------------------------------
+function renderBoard(fen) {
+  const grid = fen.split(' ')[0].split('/').map(row => {
+    const r = []; for (const ch of row) { if (/\d/.test(ch)) for (let i = 0; i < +ch; i++) r.push(null); else r.push(ch); } return r;
+  });
+  let h = '';
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const f = cfg.flip ? 7 - x : x, rk = cfg.flip ? y : 7 - y;   // f — вертикаль 0..7, rk — горизонталь 0..7
+    const ch = grid[7 - rk][f], light = (f + rk) % 2 === 1;
+    h += `<div class="sq ${light ? 'l' : 'd'}">` +
+         (ch ? `<img draggable="false" src="pieces/${ch === ch.toUpperCase() ? 'w' : 'b'}${ch.toLowerCase()}.svg">` : '') +
+         (x === 0 ? `<i class="r">${rk + 1}</i>` : '') +
+         (y === 7 ? `<i class="f">${'abcdefgh'[f]}</i>` : '') + '</div>';
+  }
+  $('board').innerHTML = h;
+}
+
+// Центр клетки 'e4' в координатах SVG (учитывает переворот доски)
+function center(sq) {
+  const f = sq.charCodeAt(0) - 97, rk = +sq[1] - 1;
+  return [(cfg.flip ? 7 - f : f) + .5, (cfg.flip ? rk : 7 - rk) + .5];
+}
+
+// Стрелка from→to. Линию чуть укорачиваем, чтобы острие попало в центр клетки.
+function arrowSvg(uci, color, marker, width, opacity) {
+  const [x1, y1] = center(uci.slice(0, 2)), [x2, y2] = center(uci.slice(2, 4));
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, cut = 0.3 + width * 1.5;
+  const ex = x2 - dx / len * cut, ey = y2 - dy / len * cut;
+  return `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${color}" stroke-width="${width}" ` +
+         `stroke-linecap="round" opacity="${opacity}" marker-end="url(#${marker})"/>`;
+}
+
+function drawArrows() {
+  let s = '';
+  // Stockfish: лучший ход — зелёный (толстый), остальные — жёлтые
+  ST.sf.forEach((l, i) => { if (l && l.pv && l.pv[0]) s += i === 0 ? arrowSvg(l.pv[0], '#2e9e44', 'hg', .16, .85) : arrowSvg(l.pv[0], '#d9a800', 'hy', .1, .6); });
+  // Maia: самый вероятный «человеческий» ход — синий; второй — только если он реально вероятен
+  if (ST.maia) ST.maia.slice(0, 2).forEach((m, i) => { if (i === 0 || m.p > .15) s += arrowSvg(m.uci, '#2f7fd6', 'hb', .08, i === 0 ? .9 : .5); });
+  $('alayer').innerHTML = s;
+}
+
+function renderInfo() {
+  const c = new Chess(); const ok = CUR && c.load(CUR);
+  $('turn').textContent = !ok ? 'Жду позицию с планшета…' : (CUR.split(' ')[1] === 'w' ? 'Ход белых' : 'Ход чёрных');
+  $('note').textContent = ST.note;
+  let h = '';
+  ST.sf.forEach((l, i) => {
+    if (!l) return;
+    h += `<div class="ln"><b>SF ${fmtEval(l)}</b> <span class="mut">гл.${l.d}</span> ${pvToSan(CUR, l.pv)}</div>`;
+  });
+  if (ST.maia) {
+    const top = ST.maia.filter(m => m.p >= .02).slice(0, 4).map(m => `${toSan(CUR, m.uci)} ${Math.round(m.p * 100)}%`).join(' · ');
+    h += `<div class="ln m"><b>Maia ${cfg.maia}</b> ${top}</div>`;
+  }
+  $('lines').innerHTML = h;
+}
+
+let rafPending = false;
+function redrawSoon() { if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; drawArrows(); renderInfo(); }); } }
+function redraw() { if (CUR) renderBoard(CUR); drawArrows(); renderInfo(); }
+
+// ---------------------------------------------------------------------
+// Stockfish (lite, в Web Worker)
+// ---------------------------------------------------------------------
+const SF = { w: null, ready: false, busy: false, pending: null, cur: null, lines: [] };
+
+function sfStart() {
+  if (SF.w) return;
+  // Многопоточный движок требует crossOriginIsolated: это даёт server.js (заголовки COOP/COEP) при открытии через http://localhost
+  if (!self.crossOriginIsolated) {
+    ST.note = 'Stockfish не запущен: страница не «изолирована». Открывай страницу по https (GitHub Pages) или через localhost.';
+    renderInfo(); return;
+  }
+  const w = SF.w = new Worker('sf/stockfish-19-lite.js');
+  w.onmessage = e => sfLine(String(e.data));
+  w.onerror = e => { ST.note = 'Ошибка Stockfish: ' + (e.message || '?'); renderInfo(); };
+  w.postMessage('uci');
+}
+
+function sfLine(l) {
+  if (l.startsWith('uciok')) {
+    const th = Math.max(1, Math.min((navigator.hardwareConcurrency || 4) - 1, 4)); // на телефоне не больше 4 потоков
+    SF.w.postMessage('setoption name Threads value ' + th);
+    SF.w.postMessage('setoption name Hash value 32');
+    SF.w.postMessage('isready');
+  } else if (l === 'readyok') {
+    SF.ready = true; sfNext();
+  } else if (l.startsWith('info') && / score /.test(l) && !/bound/.test(l) && / pv /.test(l)) {
+    if (!SF.cur) return;
+    const mp = +(l.match(/multipv (\d+)/) || [0, 1])[1];
+    const m = l.match(/score (cp|mate) (-?\d+)/); if (!m) return;
+    const tw = SF.cur.split(' ')[1] === 'w' ? 1 : -1;                // SF считает от стороны, которая ходит → переводим к белым
+    SF.lines[mp - 1] = {
+      cp: m[1] === 'cp' ? tw * +m[2] : null, mate: m[1] === 'mate' ? tw * +m[2] : null,
+      d: +(l.match(/ depth (\d+)/) || [0, 0])[1], pv: l.match(/ pv (.+)$/)[1].trim().split(/\s+/),
+    };
+    if (SF.cur === CUR) { ST.sf = SF.lines.slice(0, cfg.pv); redrawSoon(); }   // показываем только если позиция ещё актуальна
+  } else if (l.startsWith('bestmove')) {
+    SF.busy = false;
+    const done = SF.cur;
+    if (SF.pending) { sfNext(); return; }                              // пока считали, пришла новая позиция
+    if (done === CUR) {
+      const best = l.split(' ')[1];
+      if (!best || best === '(none)') { ST.note = 'Ходов нет (мат/пат).'; renderInfo(); sendHint(CUR, null); }
+      else sendHint(CUR, best, fmtEval(SF.lines[0] || { cp: 0 }));
+    }
+  }
+}
+
+function sfRequest(fen) {
+  SF.pending = fen;
+  if (!SF.w) sfStart();
+  if (!SF.ready) return;
+  if (SF.busy) SF.w.postMessage('stop'); else sfNext();               // старый поиск прерываем; новый стартует по его bestmove
+}
+function sfNext() {
+  if (!SF.ready || SF.busy || !SF.pending) return;
+  SF.cur = SF.pending; SF.pending = null; SF.lines = []; SF.busy = true;
+  SF.w.postMessage('setoption name MultiPV value ' + cfg.pv);
+  SF.w.postMessage('position fen ' + SF.cur);
+  SF.w.postMessage('go movetime ' + cfg.ms);
+}
+function sfCancel() { SF.pending = null; if (SF.busy && SF.w) SF.w.postMessage('stop'); }
+
+// ---------------------------------------------------------------------
+// Maia (нейросеть, предсказывает ход «как сыграл бы человек уровня N»)
+// ---------------------------------------------------------------------
+const MA = { net: null, lvl: 0, loading: null };
+
+async function maiaRun(fen) {
+  try {
+    const lvl = +cfg.maia;
+    if (!MA.net || MA.lvl !== lvl) {
+      ST.note = 'Загружаю Maia ' + lvl + '…'; renderInfo();
+      MA.loading = Maia.load(lvl, { base: 'maia/' });
+      MA.net = await MA.loading; MA.lvl = lvl; ST.note = '';
+    }
+    if (fen !== CUR) return;                                           // позиция уже сменилась
+    const lc = new Chess(); lc.load(fen);
+    const legal = lc.moves({ verbose: true }).map(m => m.from + m.to + (m.promotion || '')); // легальные ходы в виде 'e2e4'
+    const r = Maia.predict(MA.net, HIST.slice(-8), legal);
+    if (fen !== CUR) return;
+    ST.maia = r.moves.filter(m => m.p > 0);
+    redrawSoon();
+    if (cfg.eng === 'maia' && ST.maia[0]) sendHint(fen, ST.maia[0].uci, ST.maia[0].p ? Math.round(ST.maia[0].p * 100) + '%' : null);
+  } catch (e) { ST.note = 'Maia не загрузилась: ' + (e.message || e); renderInfo(); }
+}
+
+// ---------------------------------------------------------------------
+// Приём новой позиции
+// ---------------------------------------------------------------------
+function onFen(fen) {
+  fen = fen.trim();
+  const c = new Chess();
+  if (!c.load(fen)) { ST.note = 'Получен некорректный FEN: ' + fen; renderInfo(); return; }
+  if (fen === CUR) return;                                             // та же позиция — ничего не делаем
+
+  // История для Maia: продолжаем, если позиция получена одним ходом из предыдущей, иначе — новая партия
+  if (CUR && reaches(CUR, fen)) { HIST.push(fen); if (HIST.length > 8) HIST.shift(); } else HIST = [fen];
+
+  CUR = fen; ST.sf = []; ST.maia = null; ST.note = '';
+  sfCancel();
+  renderBoard(fen); drawArrows(); renderInfo();
+
+  const stm = fen.split(' ')[1];
+  if (c.game_over()) { ST.note = 'Партия окончена.'; renderInfo(); sendHint(fen, null); return; }
+  if (cfg.mine !== 'any' && cfg.mine !== stm) {                        // ходит соперник — движки не гоняем, экономим батарею
+    ST.note = 'Ходит соперник — жду…'; renderInfo(); sendHint(fen, null); return;
+  }
+  if (cfg.eng !== 'maia') sfRequest(fen);
+  if (cfg.eng !== 'sf') maiaRun(fen);
+}
+
+function onSettingsChanged(k) {
+  if (k === 'mine' && cfg.mine !== 'any') { cfg.flip = cfg.mine === 'b'; saveCfg(); } // за чёрных — переворачиваем доску
+  const f = CUR; CUR = null; if (f) onFen(f); else redraw();           // пересчёт текущей позиции с новыми настройками
+}
+
+// ---------------------------------------------------------------------
+// Приём позиций через relay ntfy.sh (планшет → ntfy → эта страница)
+// ---------------------------------------------------------------------
+// Топик — случайное секретное имя канала; создаётся один раз и хранится в браузере.
+// Можно задать в адресе: second-screen.html?t=мойтопик
+let TOPIC = new URLSearchParams(location.search).get('t') || localStorage.getItem('ss_topic');
+if (!TOPIC) {
+  const r = crypto.getRandomValues(new Uint8Array(9));
+  TOPIC = 'ss-' + Array.from(r, b => b.toString(36).padStart(2, '0')).join('');
+}
+try { localStorage.setItem('ss_topic', TOPIC); } catch (e) {}
+$('topic').value = TOPIC;
+
+function setConn(ok) {
+  $('dot').className = ok ? 'on' : '';
+  $('conn').textContent = ok ? 'Слушаю планшет (топик в настройках)' : 'Нет связи с relay…';
+}
+
+function connect() {
+  // since=2m: при переподключении сразу получаем последнюю позицию
+  const es = new EventSource('https://ntfy.sh/' + encodeURIComponent(TOPIC) + '/sse?since=2m');
+  es.onopen = () => setConn(true);
+  es.onmessage = ev => {
+    let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+    if (d.event === 'message' && d.message) onFen(d.message);
+  };
+  es.onerror = () => setConn(false);        // EventSource переподключается сам
+}
+
+// Квитанцию планшету не шлём (лишние запросы к relay) — функцию оставляем пустой
+function sendHint() {}
+
+// ---------------------------------------------------------------------
+// Ручной ввод FEN (для проверки без планшета) и запрет засыпания экрана
+// ---------------------------------------------------------------------
+$('go').onclick = () => { const v = $('fen').value.trim(); if (v) { CUR = null; onFen(v); } };
+async function keepAwake() { try { await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+
+if (cfg.mine === 'b') cfg.flip = true;
+renderBoard('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+keepAwake(); setConn(false); connect();
+</script>
+</body>
+</html>
