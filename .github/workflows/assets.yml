@@ -1,0 +1,20 @@
+name: assets
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL -o chess.min.js https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js
+          mkdir -p pieces
+          for c in w b; do for p in P N B R Q K; do
+            curl -fsSL -o "pieces/$c${p,,}.svg" "https://raw.githubusercontent.com/lichess-org/lila/master/public/piece/cburnett/$c$p.svg"
+          done; done
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add chess.min.js pieces
+          git commit -m "local assets" || exit 0
+          git push
