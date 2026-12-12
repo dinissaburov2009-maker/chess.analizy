@@ -1,5 +1,5 @@
 /* bridge.js — «Второй экран» внутри основного приложения.
-   Принимает позиции (FEN) с планшета через relay ntfy.sh и ведёт ПАРТИЮ В САМОМ ПРИЛОЖЕНИИ:
+   Принимает позиции (FEN) с планшета через ppng.io и ведёт ПАРТИЮ В САМОМ ПРИЛОЖЕНИИ:
    каждый новый FEN превращается в ход(ы) через штатный doMove(), поэтому подсказки, теория,
    уровни, оценка ходов и таймеры работают точно так же, как в обычной игре.
    Режим партии — «Игра за обе стороны» (соперник сам НЕ ходит, ходы приходят с планшета).
@@ -67,16 +67,26 @@
   };
   document.body.appendChild(chip);
 
-  let es = null;
-  function connect() {
-    if (es) es.close();
-    es = new EventSource('https://ntfy.sh/' + encodeURIComponent(TOPIC) + '/sse?since=latest');
-    es.onopen = () => { chip.style.background = '#2a8f4a'; };
-    es.onerror = () => { chip.style.background = '#a33'; };
-    es.onmessage = ev => {
-      let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
-      if (d.event === 'message' && d.message) { try { const [fen, me] = d.message.split('|'); apply(fen); setSide(me); } catch (e) { console.error('[2nd screen]', e); } }
-    };
+  let activeConn = 0;
+  async function connect() {
+    const id = ++activeConn;
+    chip.style.background = '#2b6cb0'; // синий = ждёт позицию
+    while (id === activeConn) {
+      try {
+        const res = await fetch('https://ppng.io/' + encodeURIComponent(TOPIC), { cache: 'no-store' });
+        if (id !== activeConn) break;
+        if (!res.ok) throw new Error(res.status);
+        chip.style.background = '#2a8f4a'; // зелёный = связь работает
+        const msg = (await res.text()).trim();
+        if (msg) {
+          try { const [fen, me] = msg.split('|'); apply(fen); setSide(me); } catch (e) { console.error('[2nd screen]', e); }
+        }
+      } catch (e) {
+        if (id !== activeConn) break;
+        chip.style.background = '#a33';
+        await new Promise(r => setTimeout(r, 2000));
+      }
+    }
   }
   connect();
 })();
