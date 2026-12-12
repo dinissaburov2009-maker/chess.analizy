@@ -121,12 +121,13 @@ hintParts=function(){ // не больше двух ходов: что сыгр�
   if(!t)return note('Движок думает…');
   if(!shown(t))return note('Ход появится после таймера');
   const l=(G.R[G.i]&&G.R[G.i].l)||[],mine=l.find(x=>x.pv[0]===t.u),sf=PC.eng!='sf'?l.find(x=>x.best):null,two=sf&&sf.pv[0]!==t.u;
-  const sq=q=>{const [x,y]=xy(q);return `<rect x="${x*10}" y="${y*10}" width="10" height="10" fill="#38c6f4" fill-opacity=".55"/>`};
+  const sq=q=>{const [x,y]=xy(q);return `<rect x="${x*10}" y="${y*10}" width="10" height="10" fill="${col}" fill-opacity=".55"/>`};
   const row=(tag,col,u,extra)=>`<div><b style="background:${col}">${tag}</b><span>${san1(fen,u)}${extra}</span></div>`;
   const pct=mine&&mine.mp!=null?' <small>· '+Math.round(mine.mp*100)+'%</small>':'';
-  let L=row(t.book?'Дебют':PC.eng!='sf'?'Maia':'Ход','#38c6f4',t.u,pct+(sf&&!two?' <small>· он же лучший SF</small>':''));
+  const col='#38c6f4'; // названный ход всегда голубой
+  let L=row(t.book?'Дебют':PC.eng!='sf'?'Maia':'Ход',col,t.u,pct+(sf&&!two?' <small>· он же лучший SF</small>':''));
   if(two)L+=row('SF '+fmt(sf.sc),'#fff',sf.pv[0],'');
-  return{ar:sq(t.u.slice(0,2))+sq(t.u.slice(2,4))+(two?arrow(sf.pv[0],'#c9a24b'):'')+arrow(t.u,'#38c6f4'),L};
+  return{ar:sq(t.u.slice(0,2))+sq(t.u.slice(2,4))+(two?arrow(sf.pv[0],'#c9a24b'):'')+arrow(t.u,col),L};
 };
 let litKey='';
 

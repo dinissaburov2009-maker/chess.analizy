@@ -43,7 +43,8 @@
     if (typeof G === 'undefined' || !G || !G.play) return begin(fen);
     if (G.i !== G.mv.length) go(G.mv.length);                 // если листали назад — вернуться к текущей позиции
     const cur = G.fen[G.mv.length];
-    if (KEY(cur) === KEY(fen)) return;                        // ничего не изменилось
+    // фигуры не двигались: не перезапускаем партию, даже если отправщик ошибся с очередью хода
+    if (cur.split(' ')[0] === fen.split(' ')[0]) return;
     const p = path(cur, fen, 3);
     if (p) p.forEach(m => doMove(m[0], m[1], m[2] || undefined));          // ход(ы) → обычная логика приложения
     else begin(fen);                                          // не сходится (новая партия/откат хода) → начинаем заново

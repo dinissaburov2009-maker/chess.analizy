@@ -13,12 +13,11 @@
     if (typeof G === 'undefined' || !G || !G.play) return null;
     const i = G.i, fen = G.fen[i], r = G.R[i];
     const s = { fen, sf: [], maia: [], ev: null, mark: null, theory: '', clock: '', timer: '' };
-    if (hint && sideOk() && !G.resign && r && r.l) {
-      const vis = r.l.filter(lnVis), mine = vis.filter(x => x.mp != null);
-      if (mine.length) {
-        s.maia = mine.slice(0, n).map(x => x.pv[0]);
-        s.sf = vis.filter(x => x.best).slice(0, 1).map(x => x.pv[0]);
-      } else s.sf = vis.slice(0, n).map(x => x.pv[0]);
+    const tg = target(); // то же, что показывает само приложение (timer.js)
+    if (tg && shown(tg)) {
+      s.maia = [tg.u]; // главный ход (голубой)
+      const best = PC.eng !== 'sf' && r && r.l && r.l.find(x => x.best);
+      if (best && best.pv[0] !== tg.u) s.sf = [best.pv[0]]; // лучший Stockfish (жёлтый)
     }
     if (r) s.ev = { p: wp(r.sc), t: fmt(r.sc) };
     const a = i > 0 && PC.live !== false ? G.A[i - 1] : null;
@@ -36,5 +35,5 @@
   setInterval(() => {
     if (!to || Date.now() - seen > 5000) return;
     try { to.postMessage(JSON.stringify({ type: 'ov:state', s: state() }), origin); } catch (e) {}
-  }, 250);
+  }, 100);
 })();
