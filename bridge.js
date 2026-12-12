@@ -37,6 +37,13 @@
     if (KEY(fen) !== KEY(G.fen[0])) { G.fen = [fen]; G.i = 0; moves(); pdraw(false); lvSync(); } // партия не с начальной позиции
   }
 
+  // цвет игрока приходит с доски (кто снизу — тот и вы)
+  function setSide(me) {
+    if ((me !== 'w' && me !== 'b') || !G || !G.play || G.me === me) return;
+    lvStop(); G.me = me; G.fl = me === 'b';
+    buildSq(); els.forEach(o => place(o, o.sq)); pdraw(false); lvSync();
+  }
+
   function apply(fen) {
     fen = fen.trim();
     if (!new Chess().load(fen)) return;
@@ -68,7 +75,7 @@
     es.onerror = () => { chip.style.background = '#a33'; };
     es.onmessage = ev => {
       let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
-      if (d.event === 'message' && d.message) { try { apply(d.message); } catch (e) { console.error('[2nd screen]', e); } }
+      if (d.event === 'message' && d.message) { try { const [fen, me] = d.message.split('|'); apply(fen); setSide(me); } catch (e) { console.error('[2nd screen]', e); } }
     };
   }
   connect();
