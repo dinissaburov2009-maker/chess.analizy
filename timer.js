@@ -59,9 +59,9 @@ function tmrPaint(){
       if(G.think&&G.botEnd>Date.now())txt='⏱ соперник '+((G.botEnd-Date.now())/1000).toFixed(1)+' с';
     }else if(hint&&sideOk()){
       const x=target();
-      if(!x){const why=$('st').textContent;txt='⏳ '+(Date.now()-stuckAt>4000&&why?why.slice(0,34):'ищу ход…')}
+      if(!x){const why=$('st').textContent;txt='⏳ '+(Date.now()-stuckAt>4000&&why?why.slice(0,34):'ищу ход… '+((Date.now()-G.hT0)/1000).toFixed(1)+' с')}
       else{const left=(x.dl-(Date.now()-G.hT0))/1000,mv=PC.hide&&left>0?'':' · '+san1(fen,x.u)+(x.book?' · дебют':'');
-        done=left<=0;txt=(done?'✓ ходи':'⏱ '+left.toFixed(1)+' с')+mv}
+        done=left<=0;txt=(done?'✓ ходи':'⏱ '+left.toFixed(1)+' из '+(x.dl/1000).toFixed(1)+' с')+mv}
     }
   }
   e.textContent=txt;e.hidden=!txt;e.classList.toggle('go',done);
@@ -115,13 +115,18 @@ function target(){
 }
 const shown=t=>t&&(!PC.hide||Date.now()-G.hT0>=t.dl);
 const hintBase=hintParts;
-hintParts=function(){
-  const p=hintBase(),t=target();
-  if(shown(t)){
-    const sq=q=>{const [x,y]=xy(q);return `<rect x="${x*10}" y="${y*10}" width="10" height="10" fill="#38c6f4" fill-opacity=".55" stroke="#38c6f4" stroke-width=".6"/>`};
-    p.ar=sq(t.u.slice(0,2))+sq(t.u.slice(2,4))+p.ar+arrow(t.u,'#38c6f4');
-  }
-  return p;
+hintParts=function(){ // не больше двух ходов: что сыграть (дебют / Maia) и лучший ход Stockfish
+  if(!hint||!sideOk()||G.resign||new Chess(G.fen[G.i]).game_over())return hintBase();
+  const t=target(),fen=G.fen[G.i],note=x=>({ar:'',L:'<span style="color:var(--m)">'+x+'</span>'});
+  if(!t)return note('Движок думает…');
+  if(!shown(t))return note('Ход появится после таймера');
+  const l=(G.R[G.i]&&G.R[G.i].l)||[],mine=l.find(x=>x.pv[0]===t.u),sf=PC.eng!='sf'?l.find(x=>x.best):null,two=sf&&sf.pv[0]!==t.u;
+  const sq=q=>{const [x,y]=xy(q);return `<rect x="${x*10}" y="${y*10}" width="10" height="10" fill="#38c6f4" fill-opacity=".55"/>`};
+  const row=(tag,col,u,extra)=>`<div><b style="background:${col}">${tag}</b><span>${san1(fen,u)}${extra}</span></div>`;
+  const pct=mine&&mine.mp!=null?' <small>· '+Math.round(mine.mp*100)+'%</small>':'';
+  let L=row(t.book?'Дебют':PC.eng!='sf'?'Maia':'Ход','#38c6f4',t.u,pct+(sf&&!two?' <small>· он же лучший SF</small>':''));
+  if(two)L+=row('SF '+fmt(sf.sc),'#fff',sf.pv[0],'');
+  return{ar:sq(t.u.slice(0,2))+sq(t.u.slice(2,4))+(two?arrow(sf.pv[0],'#c9a24b'):'')+arrow(t.u,'#38c6f4'),L};
 };
 let litKey='';
 
