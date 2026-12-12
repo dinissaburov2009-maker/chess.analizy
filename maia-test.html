@@ -1,0 +1,29 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Проверка Maia</title>
+<style>body{font:16px system-ui;background:#262421;color:#eee;margin:0;padding:16px}select,button{font:inherit;padding:10px;border-radius:8px;border:0;margin:4px 4px 12px 0}
+button{background:#81b64c;color:#fff;font-weight:700}pre{background:#1b1a18;padding:12px;border-radius:8px;white-space:pre-wrap}</style></head><body>
+<h3>Проверка Maia</h3>
+<select id="lv"></select><button id="go">Запустить</button>
+<pre id="out">Выбери уровень и нажми «Запустить».</pre>
+<script src="maia.js"></script>
+<script>
+const S='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const WL=[...'abcdefgh'].flatMap(f=>[f+'2'+f+'3',f+'2'+f+'4']).concat(['b1a3','b1c3','g1f3','g1h3']);
+const H=[S,'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1','rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2','rnbqkbnr/pppp1ppp/8/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR b KQkq - 1 2','r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 2 3','r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3','r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'];
+const HL=['h5f7','h5e5','h5h7','h5g5','h5g4','h5f3','h5h4','h5h6','h5h3','g1f3','b1c3','d2d3','d2d4','c4f7','c4b5','c4d5','c4e2','c2c3','a2a3','e1e2','h5g6'];
+const lv=document.getElementById('lv');Maia.levels.forEach(l=>lv.add(new Option('Maia '+l,l,false,l==1600)));
+const fmt=r=>r.moves.slice(0,4).map(m=>m.uci+' '+(m.p*100).toFixed(1)+'%').join(', ');
+document.getElementById('go').onclick=async()=>{
+  const o=document.getElementById('out');o.textContent='Загрузка модели…';
+  try{
+    const t0=performance.now(),net=await Maia.load(+lv.value,{base:'maia/'}),tl=performance.now()-t0;
+    const t1=performance.now(),a=Maia.predict(net,[S],WL),ta=performance.now()-t1;
+    const t2=performance.now(),b=Maia.predict(net,H,HL),tb=performance.now()-t2;
+    const cnt={};for(let i=0;i<1000;i++){const u=Maia.pick(a.moves,{temp:1});cnt[u]=(cnt[u]||0)+1}
+    o.textContent='Модель '+lv.value+' загружена за '+tl.toFixed(0)+' мс\n\n'+
+    'Стартовая позиция ('+ta.toFixed(0)+' мс):\n'+fmt(a)+'\nЖду: e2e4 и d2d4 впереди.\n\n'+
+    'Детский мат, белые ходят ('+tb.toFixed(0)+' мс):\n'+fmt(b)+'\nЖду: h5f7 почти 95%.\n\n'+
+    'Выбор хода «как человек» (1000 раз):\n'+Object.entries(cnt).sort((x,y)=>y[1]-x[1]).slice(0,4).map(x=>x[0]+' '+x[1]/10+'%').join(', ');
+  }catch(e){o.textContent='Ошибка: '+e.message}
+};
+</script></body></html>
