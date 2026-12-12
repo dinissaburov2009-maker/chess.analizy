@@ -1,0 +1,31 @@
+name: times
+on:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "Месяц дампа Lichess (ГГГГ-ММ)"
+        default: "2024-01"
+      per:
+        description: "Партий на уровень и контроль"
+        default: "800"
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install chess==1.11.2
+      - env:
+          MONTH: ${{ inputs.month }}
+          PER: ${{ inputs.per }}
+        run: |
+          curl -fsSL "https://database.lichess.org/standard/lichess_db_standard_rated_${MONTH}.pgn.zst" | zstdcat | python3 tools/times.py "$PER"
+          test -s times.json
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add times.json
+          git commit -m "times.json" || exit 0
+          git pull --rebase
+          git push
