@@ -2,6 +2,7 @@ const http = require('http');
 
 const PORT = 8765;
 const clients = new Set();
+const ts = () => new Date().toLocaleTimeString('ru-RU');
 let lastMsg = '';
 
 const cors = {
@@ -18,19 +19,22 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === 'GET' && req.url.startsWith('/sse')) {
+    req.socket.setTimeout(0);
+    req.socket.setKeepAlive(true, 10000);
+    req.socket.setNoDelay(true);
     res.writeHead(200, {
       ...cors,
       'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
+      'Cache-Control': 'no-cache, no-transform',
       'Connection': 'keep-alive',
     });
-    res.write(': ok\n\n');
+    res.write('retry: 1000\n\n: ok\n\n');
     if (lastMsg) res.write('data: ' + lastMsg + '\n\n');
     clients.add(res);
-    console.log('[+] Подключился браузер (клиентов: ' + clients.size + ')');
-    req.on('close', () => {
+    console.log(ts(), '[+] Подключился браузер (клиентов: ' + clients.size + ')');
+    res.on('close', () => { // у SSE надёжнее слушать res, а не req
       clients.delete(res);
-      console.log('[-] Браузер отключился (клиентов: ' + clients.size + ')');
+      console.log(ts(), '[-] Браузер отключился (клиентов: ' + clients.size + ')');
     });
     return;
   }
@@ -42,8 +46,8 @@ const server = http.createServer((req, res) => {
       body = body.trim();
       if (body) {
         lastMsg = body;
-        console.log('[→] Ход получен:', body);
-        for (const c of clients) c.write('data: ' + body + '\n\n');
+        console.log(ts(), '[→] Ход получен:', body);
+        for (const c of clients) { try { c.write('data: ' + body + '\n\n'); } catch (e) { clients.delete(c); } }
       }
       res.writeHead(200, cors);
       res.end('ok');
@@ -55,7 +59,8 @@ const server = http.createServer((req, res) => {
   res.end();
 });
 
-setInterval(() => { for (const c of clients) c.write(': ping\n\n'); }, 20000);
+// именованное событие: страница видит его и понимает, что связь жива
+setInterval(() => { for (const c of clients) { try { c.write('event: ping\ndata: 1\n\n'); } catch (e) { clients.delete(c); } } }, 10000);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('====================================');

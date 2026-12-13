@@ -51,13 +51,33 @@
   chip.textContent = '📡 Termux';
   document.body.appendChild(chip);
 
-  let es = null;
+  const URL = 'http://127.0.0.1:8765/sse';
+  let es = null, lastSeen = 0, gotPing = false, retry = null, wl = null;
+
+  // Не даём экрану гаснуть, пока вкладка на виду (Android при этом реже рвёт связь)
+  async function keepAwake() {
+    if (wl || document.visibilityState !== 'visible' || !navigator.wakeLock) return;
+    try {
+      wl = await navigator.wakeLock.request('screen');
+      wl.addEventListener('release', () => { wl = null; });
+    } catch (e) { wl = null; }
+  }
+
   function connect() {
-    if (es) es.close();
-    es = new EventSource('http://127.0.0.1:8765/sse');
-    es.onopen = () => { chip.style.background = '#2a8f4a'; };
-    es.onerror = () => { chip.style.background = '#a33'; };
+    clearTimeout(retry);
+    if (es) { es.onopen = es.onerror = es.onmessage = null; es.close(); }
+    gotPing = false; lastSeen = Date.now();
+    chip.style.background = '#c80';                 // оранжевый = подключаюсь
+    es = new EventSource(URL);
+    es.onopen = () => { lastSeen = Date.now(); chip.style.background = '#2a8f4a'; };
+    es.addEventListener('ping', () => { gotPing = true; lastSeen = Date.now(); });
+    es.onerror = () => {
+      chip.style.background = '#a33';
+      // Если браузер сдался (CLOSED), сам он уже не переподключится — делаем это вручную
+      if (es.readyState === 2) { clearTimeout(retry); retry = setTimeout(connect, 1000); }
+    };
     es.onmessage = ev => {
+      lastSeen = Date.now();
       if (!ev.data) return;
       try {
         const [fen, me] = ev.data.split('|');
@@ -68,5 +88,19 @@
       }
     };
   }
+
+  // Сторож: соединение мёртвое или «зависшее» (нет пингов 25 с) — переподключаем
+  setInterval(() => {
+    if (!es || es.readyState === 2 || (gotPing && Date.now() - lastSeen > 25000)) connect();
+  }, 5000);
+
+  // Вернулись на вкладку / сеть появилась — сразу переподключаемся.
+  // Релей отдаёт последнюю позицию, так что доска догоняет сама.
+  const wake = () => { keepAwake(); connect(); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+  addEventListener('online', wake);
+  addEventListener('pageshow', wake);
+
   connect();
+  keepAwake();
 })();
