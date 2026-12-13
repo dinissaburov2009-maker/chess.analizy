@@ -63,6 +63,17 @@
     } catch (e) { wl = null; }
   }
 
+  // Связь держит только одна вкладка (последняя открытая на виду):
+  // Chrome даёт не больше 6 соединений на сервер, и лишние вкладки вечно висели бы «жёлтыми».
+  let active = true;
+  const bc = window.BroadcastChannel ? new BroadcastChannel('termux-bridge') : null;
+  const claim = () => { active = true; if (bc) bc.postMessage('take'); };
+  if (bc) bc.onmessage = () => {
+    active = false; clearTimeout(retry);
+    if (es) { es.onopen = es.onerror = es.onmessage = null; es.close(); es = null; }
+    chip.style.background = '#555';                 // серый = связь в другой вкладке
+  };
+
   function connect() {
     clearTimeout(retry);
     if (es) { es.onopen = es.onerror = es.onmessage = null; es.close(); }
@@ -91,16 +102,18 @@
 
   // Сторож: соединение мёртвое или «зависшее» (нет пингов 25 с) — переподключаем
   setInterval(() => {
-    if (!es || es.readyState === 2 || (gotPing && Date.now() - lastSeen > 25000)) connect();
+    if (!active) return;
+    if (!es || es.readyState === 2 || (es.readyState === 0 && Date.now() - lastSeen > 12000) || (gotPing && Date.now() - lastSeen > 25000)) connect();
   }, 5000);
 
   // Вернулись на вкладку / сеть появилась — сразу переподключаемся.
   // Релей отдаёт последнюю позицию, так что доска догоняет сама.
-  const wake = () => { keepAwake(); connect(); };
+  const wake = () => { if (document.visibilityState !== 'visible') return; claim(); keepAwake(); connect(); };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
   addEventListener('online', wake);
   addEventListener('pageshow', wake);
 
+  if (document.visibilityState === 'visible') claim();
   connect();
   keepAwake();
 })();
