@@ -4,20 +4,30 @@ const TCS={'0':['Без часов',0,0,'rapid'],'1+0':['Пуля 1+0',60,0,'bul
 let TIMES=null;fetch('times.json').then(r=>r.ok?r.json():null).then(j=>{TIMES=j}).catch(()=>{});
 const tcNow=()=>TCS[PC.tc]||TCS['0'];
 
+const planned=(i,u,ln)=>!!(ln.fromPlan||(G.plan&&G.plan.at===i&&G.plan.u&&G.plan.u[0]===u)); // ход продолжает задуманный план (G.plan={at:индекс позиции,u:[uci,…]})
+const cpc=v=>Math.max(-1000,Math.min(1000,v||0));
 function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» над ходом
   const [,base,inc,ctl]=tcNow(),u=ln.pv[0],ch=new Chess(fen),n=ch.moves().length,
     m=ch.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});
   if(!m)return 3;
-  const left=base&&G.ck?G.ck[m.color]/1000:0,low=base&&left<Math.max(15,base*.15),jt=jit(fen+u);
-  let t=null;
+  if(bookHas(i,m.san))return .3; // теория: ход «из головы», без статистики
+  const left=base&&G.ck?G.ck[m.color]/1000:0,thr=Math.max(25,base*.2),low=base&&left<Math.max(15,base*.15),
+    rush=base&&G.ck?Math.max(0,Math.min(1,left/thr)):1, // 1 — времени вдоволь, к 0 — цейтнот
+    jt=jit(fen+u),last=G.mv[i-1],recap=!!(last&&last.captured&&m.captured&&last.to==m.to),pl=planned(i,u,ln);
+  let t=null,fromStat=false;
   if(TIMES){
-    const last=G.mv[i-1],kind=n==1?'o':last&&last.captured&&m.captured&&last.to==m.to?'r':m.captured?'c':/[+#]/.test(m.san)?'h':'q',
+    const kind=n==1?'o':recap?'r':m.captured?'c':/[+#]/.test(m.san)?'h':'q',
       num=+fen.split(' ')[5],ph=num<=8?'a':num<=30?'b':'c',lv=Math.max(1100,Math.min(1900,Math.round((elo||1900)/100)*100)),p=ctl+'|'+lv,
       v=TIMES[[p,kind,ph,n<=25?0:1,low?1:0].join('|')]||TIMES[[p,kind,ph].join('|')]||TIMES[p];
-    if(v)t=jt<.5?v[0]+(v[1]-v[0])*jt*2:v[1]+(v[2]-v[1])*(jt-.5)*2;
+    if(v){t=jt<.5?v[0]+(v[1]-v[0])*jt*2:v[1]+(v[2]-v[1])*(jt-.5)*2;fromStat=true}
   }
-  if(t===null){t=hardSec(i,fen,ln,k,lines,elo)*(ctl=='bullet'?.15:ctl=='blitz'?.45:1);if(low)t*=.4}
-  if(base)t=Math.min(t,left/(low?20:10)+inc*.7);
+  if(t===null)t=hardSec(i,fen,ln,k,lines,elo)*(ctl=='bullet'?.15:ctl=='blitz'?.45:1);
+  if(pl){t*=.4;t=Math.min(t,ctl=='bullet'?1:ctl=='blitz'?2.2:4)} // продолжение плана: думать почти не нужно
+  if(recap)t=Math.min(t,ctl=='bullet'?.6:ctl=='blitz'?1.2:2); // очевидный ответный размен
+  else if(!pl&&!low&&(ctl=='blitz'||ctl=='rapid')&&lines&&lines[0]&&G.R[i-1]&&G.R[i-1].l&&G.R[i-1].l.length&&Math.abs(cpc(lines[0].sc)-cpc(G.R[i-1].sc))>=150)
+    t+=(ctl=='blitz'?.7:1.4)*(.5+jt); // оценка резко сдвинулась — пауза, чтобы «осмотреться»
+  t*=fromStat?(low?.7+.3*rush:.55+.45*rush):.3+.7*rush; // плавное ускорение в цейтноте
+  if(base)t=Math.min(t,left/(10+10*(1-rush))+inc*.7);
   return Math.max(.3,Math.min(40,t));
 }
 function botMs(i,fen,u,t0){ // пауза бота перед ходом
@@ -60,7 +70,7 @@ function tmrPaint(){
     }else if(hint&&sideOk()){
       const x=target();
       if(!x){const why=$('st').textContent;txt='⏳ '+(Date.now()-stuckAt>4000&&why?why.slice(0,34):'ищу ход… '+((Date.now()-G.hT0)/1000).toFixed(1)+' с')}
-      else{const left=(x.dl-(Date.now()-G.hT0))/1000,mv=PC.hide&&left>0?'':' · '+san1(fen,x.u)+(x.book?' · дебют':'');
+      else{const left=(x.dl-(Date.now()-G.hT0))/1000,mv=PC.hide&&left>0?'':' · '+san1(fen,x.u)+(x.book?' · дебют':x.plan?' · план':'');
         done=left<=0;txt=(done?'✓ ходи':'⏱ '+left.toFixed(1)+' из '+(x.dl/1000).toFixed(1)+' с')+mv}
     }
   }
@@ -90,13 +100,287 @@ setInterval(()=>{
 },100);
 
 /* ---- дебюты: запасные ветки и перестановки ходов ---- */
-const OPX={"Итальянская партия":["e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 O-O O-O Re1 d6 a4","e4 e5 Nf3 Nc6 Bc4 Be7 d4 d6 h3 Nf6 Nc3 O-O O-O","e4 e5 Nf3 d6 d4 Nf6 Nc3 Nbd7 Bc4 Be7 O-O O-O","e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 a6 Bb3 Ba7 h3 h6 Nbd2"],"Испанская партия (Руй Лопес)":["e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Na5 Bc2 c5 d4 Qc7","e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8 Kxd8 Nc3","e4 e5 Nf3 Nc6 Bb5 a6 Ba4 d6 c3 Bd7 d4 Nf6 O-O Be7"],"Шотландская партия":["e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6 c3 Nge7 Bc4"],"Венская партия":["e4 e5 Nc3 Nc6 Bc4 Nf6 d3 Bc5 f4 d6 Nf3","e4 e5 Nc3 Bc5 Nf3 d6 d4 exd4 Nxd4"],"Королевский гамбит":["e4 e5 f4 d5 exd5 exf4 Nf3 Nf6 Bc4 Nxd5 O-O","e4 e5 f4 Bc5 Nf3 d6 Nc3 Nf6 Bc4"],"Ферзевый гамбит":["d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4","d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6","d4 Nf6 c4 e6 Nf3 d5 Nc3 Be7 Bg5 O-O e3"],"Лондонская система":["d4 Nf6 Bf4 g6 e3 Bg7 Nf3 d6 h3 O-O Be2","d4 d5 Bf4 c5 e3 Nc6 c3 Nf6 Nd2 e6 Ngf3"],"Сицилианская: Найдорф":["e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6","e4 c5 Nc3 d6 Nf3 Nf6 d4 cxd4 Nxd4 a6","e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6","e4 c5 Nf3 d6 Bb5 Bd7 Bxd7 Qxd7 O-O Nc6"],"Сицилианская: Дракон":["e4 c5 Nc3 d6 Nf3 Nf6 d4 cxd4 Nxd4 g6","e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6"],"Французская защита":["e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3 c4","e4 e6 d4 d5 Nd2 c5 exd5 exd5 Ngf3 Nc6","e4 e6 d4 d5 exd5 exd5 Nf3 Bd6 Bd3 Ne7"],"Защита Каро-Канн":["e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3","e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 e6 Nf3 Be7","e4 c6 d4 d5 Nd2 dxe4 Nxe4 Bf5 Ng3 Bg6"],"Скандинавская защита":["e4 d5 exd5 Qxd5 Nf3 Nf6 d4 c6 Be2 Bf5"],"Русская партия (Петров)":["e4 e5 Nf3 Nf6 d4 Nxe4 Bd3 d5 Nxe5 Nd7 Nxd7 Bxd7"],"Ферзевый гамбит: отказанный":["d4 d5 Nf3 Nf6 c4 e6 Nc3 Be7 Bf4 O-O e3 c5"],"Славянская защита":["d4 d5 c4 c6 Nc3 Nf6 e3 e6 Nf3 Nbd7","d4 d5 c4 c6 cxd5 cxd5 Nc3 Nf6 Bf4 Nc6 e3 Bf5"],"Староиндийская защита":["d4 Nf6 c4 g6 Nf3 Bg7 g3 O-O Bg2 d6 O-O Nbd7","d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 O-O Be3 e5"],"Защита Нимцовича":["d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3 Qxc3 b6","d4 Nf6 c4 e6 Nf3 b6 g3 Ba6 b3 Bb4"]};
+const OPX={
+"Итальянская партия":[
+ "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 a6 Bb3 Ba7 h3 h6 Nbd2",
+ "e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 O-O O-O Re1 d6 a4",
+ "e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 c3 d6 O-O O-O Re1 a6 Bb3 Ba7 h3 h6 Nbd2",
+ "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 a6 O-O d6 Bb3 Ba7 h3 O-O Re1",
+ "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4 Bb4 Nc3 Nxe4 O-O Bxc3 bxc3 d5",
+ "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Qe7 d3 Nf6 O-O d6 Nbd2 O-O",
+ "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5 c6 dxc6 bxc6 Be2 h6 Nf3 e4 Ne5 Bd6",
+ "e4 e5 Nf3 Nc6 Bc4 Nf6 d4 exd4 O-O Nxe4 Re1 d5 Bxd5 Qxd5 Nc3 Qa5",
+ "e4 e5 Nf3 Nc6 Bc4 Be7 d4 d6 h3 Nf6 Nc3 O-O O-O",
+ "e4 e5 Nf3 d6 d4 Nf6 Nc3 Nbd7 Bc4 Be7 O-O O-O"
+],
+"Испанская партия (Руй Лопес)":[
+ "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Na5 Bc2 c5 d4 Qc7",
+ "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3 d6 h3 Na5 Bc2 c5 d4 Qc7 Nbd2 cxd4 cxd4 Nc6",
+ "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3 d5 exd5 Nxd5 Nxe5 Nxe5 Rxe5 c6 d4 Bd6 Re1 Qh4",
+ "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O a4 b4 d3 d6 c3 bxc3 Nxc3 Na5 Ba2 Be6",
+ "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 d6 c3 Bd7 d4 Nf6 O-O Be7 Re1 O-O Nbd2 Re8 Bc2 Bf8",
+ "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Nxe4 d4 b5 Bb3 d5 dxe5 Be6 Nbd2 Nc5 c3 Be7",
+ "e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 O-O f6 d4 exd4 Nxd4 c5 Nb3 Qxd1 Rxd1 Bg4",
+ "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8 Kxd8 Nc3",
+ "e4 e5 Nf3 Nc6 Bb5 Nf6 d3 Bc5 c3 O-O O-O d6 Nbd2 Ne7 Nc4 Ng6"
+],
+"Шотландская партия":[
+ "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4 Ba6 b3 g6 f4 Bb7",
+ "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6 c3 Nge7 Bc4",
+ "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Nxc6 Qf6 Qd2 dxc6 Nc3 Be6 Na4 Bb6 Nxb6 axb6",
+ "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nc3 Bb4 Nxc6 bxc6 Bd3 d5 exd5 cxd5 O-O O-O Bg5 c6",
+ "e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 e5 d5 Bb5 Ne4 Nxd4 Bd7 Bxc6 bxc6 O-O Be7",
+ "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bb4 c3 Bc5 Be3 Qf6 Nxc6 Qxc6 Nd2 Nf6",
+ "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 Bd3 d5 exd5 cxd5 O-O Be7 c4 O-O",
+ "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 Nc3 Bb4 Be2 Nf6 Nxc6 bxc6 O-O O-O"
+],
+"Венская партия":[
+ "e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3 Be7 d4 O-O Bd3 f5 exf6 Bxf6 O-O Nc6",
+ "e4 e5 Nc3 Nc6 Bc4 Nf6 d3 Bc5 f4 d6 Nf3",
+ "e4 e5 Nc3 Bc5 Nf3 d6 d4 exd4 Nxd4",
+ "e4 e5 Nc3 Nc6 f4 exf4 Nf3 g5 h4 g4 Ng5 h6 Nxf7 Kxf7 d4 d6",
+ "e4 e5 Nc3 Nf6 g3 d5 exd5 Nxd5 Bg2 Nxc3 bxc3 Bd6 Ne2 O-O O-O Nc6",
+ "e4 e5 Nc3 Nf6 f4 exf4 e5 Qe7 Qe2 Ng8 Nf3 g5 d4 g4 Nh4",
+ "e4 e5 Nc3 Nf6 Bc4 Nxe4 Nxe4 d5 Bxd5 Qxd5 Nc3 Qa5 Nf3 Nc6",
+ "e4 e5 Nc3 Nf6 Nf3 Nc6 Bb5 Bb4 O-O O-O d3 Bxc3 bxc3 d6 Bg5 Ne7"
+],
+"Королевский гамбит":[
+ "e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5 Nf6 Bc4 d5 exd5 Bd6 d4 Nh5",
+ "e4 e5 f4 d5 exd5 exf4 Nf3 Nf6 Bc4 Nxd5 O-O",
+ "e4 e5 f4 Bc5 Nf3 d6 Nc3 Nf6 Bc4",
+ "e4 e5 f4 exf4 Nf3 d6 Bc4 h6 d4 g5 h4 Bg7 Nc3 c6 hxg5 hxg5 Rxh8 Bxh8",
+ "e4 e5 f4 exf4 Nf3 Be7 Bc4 Nf6 e5 Ng4 O-O Nxe5 Nxe5 d6 Nf3 Bg4",
+ "e4 e5 f4 exf4 Nf3 g5 Bc4 g4 O-O gxf3 Qxf3 Qf6 e5 Qxe5 Bxf7 Kxf7 d4 Qxd4",
+ "e4 e5 f4 exf4 Nf3 g5 Bc4 Bg7 O-O d6 c3 h6 d4 Nc6 Qd3 Nge7",
+ "e4 e5 f4 d5 exd5 e4 d3 Nf6 dxe4 Nxe4 Nf3 Bc5 Qe2 Bf5 Nc3 Qe7"
+],
+"Ферзевый гамбит":[
+ "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 Nbd7 Rc1 c6 Bd3 dxc4 Bxc4 Nd5",
+ "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4",
+ "d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6",
+ "d4 Nf6 c4 e6 Nf3 d5 Nc3 Be7 Bg5 O-O e3",
+ "d4 d5 c4 e6 Nc3 Be7 Nf3 Nf6 Bg5 h6 Bh4 O-O e3 Ne4 Bxe7 Qxe7 Rc1 c6",
+ "d4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 e3 c6 Nf3 Qa5 Nd2 Bb4 Qc2 O-O",
+ "d4 d5 c4 e6 Nc3 c6 Nf3 Nf6 e3 Nbd7 Bd3 dxc4 Bxc4 b5 Bd3 a6 e4 c5",
+ "d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 Be7 e3 O-O Bd3 Nbd7 Qc2 Re8 Nge2 Nf8",
+ "d4 d5 c4 e6 Nc3 Nf6 Nf3 c5 cxd5 Nxd5 e4 Nxc3 bxc3 cxd4 cxd4 Bb4 Bd2 Bxd2 Qxd2 O-O",
+ "d4 d5 c4 dxc4 e3 Nf6 Bxc4 e6 Nf3 c5 O-O a6 Qe2 b5 Bb3 Nc6 Rd1 Qc7"
+],
+"Лондонская система":[
+ "d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6 Bg3 O-O Bd3 Qe7",
+ "d4 Nf6 Bf4 g6 e3 Bg7 Nf3 d6 h3 O-O Be2",
+ "d4 d5 Bf4 c5 e3 Nc6 c3 Nf6 Nd2 e6 Ngf3",
+ "d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6 Ngf3 Bd6 Bg3 O-O Bd3 Qe7",
+ "d4 d5 Bf4 Nf6 e3 e6 Nf3 Be7 Bd3 O-O Nbd2 c5 c3 Nc6 Qe2 b6",
+ "d4 Nf6 Bf4 e6 e3 c5 c3 Nc6 Nd2 d5 Ngf3 Bd6 Bg3 O-O Bd3 b6",
+ "d4 d5 Bf4 c5 e3 Nc6 c3 Qb6 Qb3 c4 Qxb6 axb6 Nd2 Nf6 Ngf3 Bf5",
+ "d4 d5 Bf4 Nf6 e3 g6 Nf3 Bg7 Be2 O-O h3 c5 c3 Nc6 Nbd2 Qb6",
+ "d4 Nf6 Nf3 g6 Bf4 Bg7 e3 O-O h3 d6 Be2 Nbd7 c3 c5 Nbd2 Qb6"
+],
+"Каталонское начало":[
+ "d4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O O-O dxc4 Qc2 a6 Qxc4 b5 Qc2 Bb7 Bd2 Nc6",
+ "d4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O O-O c6 Qc2 Nbd7 Nbd2 b6 e4 Bb7",
+ "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4 Nf3 a6 O-O Nc6 Qc2 Rb8",
+ "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4 Qa4 Nbd7 Qxc4 a6 Qc2 c5 Nf3 Rb8 O-O b5",
+ "d4 d5 c4 e6 g3 Nf6 Bg2 Be7 Nf3 O-O O-O dxc4 Qc2 a6 a4 Bd7 Qxc4 Bc6 Bg5 Nbd7",
+ "d4 Nf6 c4 e6 g3 Bb4 Bd2 Be7 Bg2 d5 Nf3 O-O O-O c6 Qc2 b6",
+ "d4 Nf6 c4 e6 g3 d5 Nf3 Be7 Bg2 O-O O-O Nbd7 Qc2 c6 Nbd2 b6 Rd1 Bb7",
+ "d4 Nf6 c4 e6 g3 c5 Nf3 cxd4 Nxd4 d5 Bg2 e5 Nb3 d4 O-O Nc6",
+ "d4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O O-O dxc4 Qc2 a6 Qxc4 b5 Qc2 Bb7 Bd2 Be4"
+],
+"Английское начало":[
+ "c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6 O-O Be7 a3 O-O b4 Be6",
+ "c4 e5 Nc3 Nf6 Nf3 Nc6 g3 Bb4 Bg2 O-O O-O e4 Ng5 Bxc3 bxc3 Re8 d3 exd3 Qxd3 h6",
+ "c4 e5 Nc3 Nc6 g3 g6 Bg2 Bg7 d3 d6 Rb1 Nge7 Nf3 O-O O-O Be6",
+ "c4 e5 Nc3 Nf6 g3 c6 Nf3 e4 Nd4 d5 cxd5 cxd5 d3 Nc6 Nb3 Be6",
+ "c4 e5 Nc3 Nf6 Nf3 Nc6 d4 exd4 Nxd4 Bb4 Bg5 h6 Bh4 Bxc3 bxc3 Qe7 e3 Ne5",
+ "c4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 Nf3 e6 O-O Nge7 d3 O-O Rb1 d5",
+ "c4 Nf6 Nc3 e5 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6 d3 Be7 O-O O-O a3 Be6",
+ "c4 e5 g3 Nf6 Bg2 c6 Nf3 e4 Nd4 d5 cxd5 cxd5 Nc3 Nc6 Nb3 Be6",
+ "c4 e6 Nc3 d5 d4 Nf6 Nf3 Be7 Bg5 O-O e3 Nbd7 Qc2 c5"
+],
+"Начало Рети":[
+ "Nf3 d5 g3 Nf6 Bg2 e6 O-O Be7 d3 O-O Nbd2 c5 e4 Nc6 Re1 b5 e5 Nd7",
+ "Nf3 d5 g3 c5 Bg2 Nc6 O-O e6 d3 Nf6 Nbd2 Be7 e4 O-O Re1 dxe4",
+ "Nf3 d5 g3 Nf6 Bg2 g6 O-O Bg7 d3 O-O Nbd2 Nc6 e4 e5 c3 a5",
+ "Nf3 d5 g3 Bg4 Bg2 Nd7 O-O e6 d3 Ngf6 Nbd2 Be7 e4 c6 Re1 O-O",
+ "Nf3 d5 c4 d4 b4 c5 bxc5 e6 e3 Bxc5 exd4 Bxd4 Nxd4 Qxd4 Nc3 Nf6",
+ "Nf3 Nf6 g3 d5 Bg2 e6 O-O Be7 b3 O-O Bb2 b6 d3 Bb7 Nbd2 c5 e3 Nc6",
+ "Nf3 d5 c4 e6 g3 Nf6 Bg2 Be7 O-O O-O b3 c5 Bb2 Nc6 e3 b6 Nc3 Bb7",
+ "Nf3 d5 g3 Nf6 Bg2 c6 O-O Bg4 d3 Nbd7 Nbd2 e6 h3 Bh5 e4 Be7"
+],
+"Сицилианская: Найдорф":[
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 Qd2 Nbd7 O-O-O Rc8",
+ "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6",
+ "e4 c5 Nc3 d6 Nf3 Nf6 d4 cxd4 Nxd4 a6",
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Be7 Qf3 Qc7 O-O-O Nbd7",
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5 Nb3 Be7 O-O O-O Be3 Be6",
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bc4 e6 Bb3 b5 O-O Be7 Qf3 Qc7",
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 h3 e5 Nde2 h5 Bg5 Be7 g3 Nbd7",
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 f4 e6 Be2 Be7 O-O O-O Kh1 Qc7",
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e6 g4 h6 Qd2 b5 O-O-O Bb7",
+ "e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6",
+ "e4 c5 Nf3 d6 Bb5 Bd7 Bxd7 Qxd7 O-O Nc6"
+],
+"Сицилианская: Дракон":[
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6 Bc4 Bd7 O-O-O Rc8 Bb3 Ne5",
+ "e4 c5 Nc3 d6 Nf3 Nf6 d4 cxd4 Nxd4 g6",
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 Nc6 Qd2 O-O O-O-O d5 exd5 Nxd5 Nxc6 bxc6",
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 Bc4 Nc6 Qd2 O-O O-O-O Nxd4 Bxd4 Be6 Bb3 Qa5 f3 Rfc8",
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6 Bc4 Bd7 h4 Rc8 Bb3 Ne5 O-O-O Nc4",
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be2 Bg7 Be3 Nc6 Nb3 Be6 f4 O-O O-O Na5",
+ "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Nb3 Bg7 Be2 O-O O-O Nc6 Bg5 Be6",
+ "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 Nc3 Bg7 Be3 Nf6 Bc4 O-O Bb3 d6 f3 Bd7 Qd2 Rc8",
+ "e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6"
+],
+"Французская защита":[
+ "e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7 f4 O-O Nf3 c5",
+ "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3 bxc3 Ne7 Qg4 Qc7 Qxg7 Rg8 Qxh7 cxd4",
+ "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3 bxc3 Ne7 Nf3 Qa5 Bd2 Nbc6 Bd3 c4",
+ "e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 cxd4 Nxd4 Bc5 Qd2 O-O O-O-O a6",
+ "e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Nf3 Ngf6 Nxf6 Nxf6 Bd3 c5 Qe2 Be7 Bg5 cxd4",
+ "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3 c4",
+ "e4 e6 d4 d5 Nd2 c5 exd5 exd5 Ngf3 Nc6",
+ "e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6 Ne2 cxd4 cxd4 f6",
+ "e4 e6 d4 d5 Nd2 Nc6 Ngf3 Nf6 e5 Nd7 Nb3 f6 Bb5 Bd6",
+ "e4 e6 d4 d5 exd5 exd5 Nf3 Bd6 Bd3 Ne7",
+ "e4 e6 d4 d5 exd5 exd5 c4 Nf6 Nc3 Be7 Nf3 O-O Be2 dxc4 Bxc4 Nc6"
+],
+"Защита Каро-Канн":[
+ "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 Nf3 Nd7 h4 h6 Bd3 Bxd3 Qxd3 e6 Bd2 Ngf6 O-O-O Be7",
+ "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Nf3 Ngf6 Nxf6 Nxf6 Bd3 Bg4 h3 Bh5 Qe2 e6",
+ "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6 exf6 c3 Bd6 Bd3 O-O Qc2 Re8 Ne2 Nd7",
+ "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3",
+ "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 Nd7 O-O Ne7 Nbd2 h6 Nh4 Bh7",
+ "e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 e6 Nf3 Be7",
+ "e4 c6 d4 d5 Nd2 dxe4 Nxe4 Bf5 Ng3 Bg6 Bc4 e6 Nf3 Nd7 O-O Ngf6 Qe2 Bd6",
+ "e4 c6 Nc3 d5 Nf3 Bg4 h3 Bxf3 Qxf3 e6 d3 Nf6 g3 Be7 Bg2 Nbd7",
+ "e4 c6 d3 d5 Nd2 e5 Ngf3 Nd7 g3 Ngf6 Bg2 Bc5 O-O O-O",
+ "e4 c6 c4 d5 exd5 cxd5 cxd5 Nf6 Nc3 Nxd5 Bc4 Nb6 Bb3 Nc6",
+ "e4 c6 d4 d5 f3 dxe4 fxe4 e5 Nf3 exd4 Bc4 Nf6 Qxd4 Nxe4"
+],
+"Защита Пирца":[
+ "e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7 Be2 O-O O-O c6 a4 Nbd7 h3 e5 Be3 Re8",
+ "e4 d6 d4 Nf6 Nc3 g6 f4 Bg7 Nf3 O-O Bd3 Na6 O-O c5 d5 Nb4",
+ "e4 d6 d4 Nf6 Nc3 g6 Be3 Bg7 Qd2 c6 f3 b5 Bd3 Nbd7 Nge2 e5",
+ "e4 d6 d4 Nf6 Nc3 g6 Bc4 Bg7 Qe2 O-O Bg5 c6 Nf3 b5 Bb3 Nbd7",
+ "e4 d6 d4 Nf6 Nc3 g6 e5 dxe5 dxe5 Qxd1 Kxd1 Ng4 Bf4 Nc6 Nd5 Ngxe5",
+ "e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7 h3 O-O Be3 c6 Qd2 b5 Bd3 Nbd7",
+ "e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7 Bg5 O-O Qd2 c6 O-O-O Qa5",
+ "e4 d6 d4 Nf6 f3 g6 c4 Bg7 Nc3 O-O Be3 e5 d5 Nh5",
+ "e4 d6 d4 Nf6 Nc3 e5 Nf3 Nbd7 Bc4 Be7 O-O c6 a4 O-O Re1 exd4"
+],
+"Скандинавская защита":[
+ "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6 Bc4 Bf5 Bd2 e6 Qe2 Bb4 O-O-O",
+ "e4 d5 exd5 Qxd5 Nf3 Nf6 d4 c6 Be2 Bf5",
+ "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 c6 Nf3 Nf6 Bc4 Bf5 Bd2 e6 Qe2 Bb4 O-O-O",
+ "e4 d5 exd5 Qxd5 Nc3 Qd6 d4 Nf6 Nf3 a6 Be3 Bg4 h3 Bh5 g4 Bg6 Ne5 Nbd7",
+ "e4 d5 exd5 Qxd5 Nc3 Qd8 d4 Nf6 Nf3 Bf5 Bd3 Bxd3 Qxd3 e6 Bd2 Be7 O-O-O c6",
+ "e4 d5 exd5 Nf6 d4 Nxd5 Nf3 g6 Be2 Bg7 O-O O-O c4 Nb6 Nc3 Nc6",
+ "e4 d5 exd5 Nf6 c4 c6 dxc6 Nxc6 Nc3 e5 Nf3 e4 Ng5 Bf5",
+ "e4 d5 exd5 Qxd5 Nc3 Qa5 Bc4 Nf6 d3 c6 Nf3 Bg4 h3 Bxf3 Qxf3 e6"
+],
+"Русская партия (Петров)":[
+ "e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3 Be7 O-O Nc6 Re1 Bg4 c4 Nf6",
+ "e4 e5 Nf3 Nf6 d4 Nxe4 Bd3 d5 Nxe5 Nd7 Nxd7 Bxd7",
+ "e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 Nc3 Nxc3 dxc3 Be7 Be3 O-O Qd2 Nd7 O-O-O Re8",
+ "e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d3 Nf6 d4 d5 Bd3 Bd6 O-O O-O c4 c6 Nc3 Bg4",
+ "e4 e5 Nf3 Nf6 Nc3 Nc6 Bb5 Bb4 O-O O-O d3 Bxc3 bxc3 d6 Bg5 Ne7",
+ "e4 e5 Nf3 Nf6 d4 Nxe4 Bd3 d5 Nxe5 Nd7 Nxd7 Bxd7 O-O Bd6 c4 c6 Nc3 Nxc3 bxc3 dxc4 Bxc4 O-O",
+ "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 d3 Bc5 Be2 Bf5 O-O Qd7",
+ "e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 Qe2 Qe7 d3 Nf6 Bg5 Qxe2 Bxe2 Be7"
+],
+"Берлинская защита":[
+ "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8 Kxd8 Nc3 Ke8 h3 h5 Bf4 Be7 Rad1 Be6",
+ "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8 Kxd8 Nc3 Ke8 h3 Bd7 b3 h6 Bb2 c5",
+ "e4 e5 Nf3 Nc6 Bb5 Nf6 d3 Bc5 Bxc6 dxc6 Nbd2 Nd7 Nc4 f6 d4 exd4 Nxd4 Bxd4 Qxd4 Qe7",
+ "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 Re1 Nd6 Nxe5 Be7 Bf1 Nxe5 Rxe5 O-O d4 Bf6 Re1 Re8 c3 Rxe1",
+ "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8 Kxd8 h3 Ke8 Nc3 h5 Ne4 Be7 Rd1 Be6",
+ "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Bc5 Nxe5 Nxe5 d4 Bd6 f4 Nc6 e5 Bb4 exf6 Qxf6",
+ "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 dxe5 Nxb5 a4 Nbd4 Nxd4 Nxd4 Qxd4 d6 exd6 Qxd6"
+],
+"Ферзевый гамбит: отказанный":[
+ "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 Ne4 Bxe7 Qxe7 Rc1 c6 Qc2 Nxc3 Qxc3 dxc4 Bxc4 Nd7",
+ "d4 d5 Nf3 Nf6 c4 e6 Nc3 Be7 Bf4 O-O e3 c5",
+ "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 Ne4 Bxe7 Qxe7 cxd5 Nxc3 bxc3 exd5 Qb3 Rd8",
+ "d4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 e3 Be7 Nf3 O-O Rc1 c6 Qc2 Re8 Bd3 dxc4 Bxc4 Nd5",
+ "d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 c6 e3 Be7 Bd3 Nbd7 Qc2 O-O Nf3 Re8",
+ "d4 d5 c4 e6 Nc3 c5 cxd5 exd5 Nf3 Nc6 g3 Nf6 Bg2 Be7 O-O O-O Bg5 c4",
+ "d4 d5 c4 e6 Nf3 Be7 g3 Nf6 Bg2 O-O O-O dxc4 Qc2 a6 Qxc4 b5 Qc2 Bb7",
+ "d4 d5 c4 e6 Nc3 Nf6 Nf3 Bb4 cxd5 exd5 Bg5 h6 Bh4 c5 e3 Nc6"
+],
+"Ферзевый гамбит: принятый":[
+ "d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6 a4 Nc6 Qe2 cxd4 Rd1 Be7 exd4 O-O Nc3 Nd5",
+ "d4 d5 c4 dxc4 Nf3 a6 e3 Nf6 Bxc4 e6 O-O c5 Qe2 b5 Bb3 Nc6 Rd1 Qc7",
+ "d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6 Bb3 cxd4 exd4 Nc6 Nc3 Be7 Re1 O-O Bg5 b5",
+ "d4 d5 c4 dxc4 Nf3 Nf6 Nc3 a6 e4 b5 e5 Nd5 a4 Nxc3 bxc3 Bb7 axb5 axb5 Rxa8 Bxa8",
+ "d4 d5 c4 dxc4 e3 e5 Bxc4 exd4 exd4 Nf6 Nf3 Bd6 O-O O-O Nc3 Nc6",
+ "d4 d5 c4 dxc4 Nf3 Nf6 e3 Bg4 Bxc4 e6 h3 Bh5 Nc3 Nbd7 Qb3 Bxf3 gxf3 Rb8",
+ "d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 a6 O-O c5 Qe2 b5 Bb3 Nc6 Rd1 Qc7 Nc3 Bb7"
+],
+"Славянская защита":[
+ "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4 O-O Nbd7 Qe2 Bg6 e4 O-O",
+ "d4 d5 c4 c6 Nc3 Nf6 e3 e6 Nf3 Nbd7",
+ "d4 d5 c4 c6 cxd5 cxd5 Nc3 Nf6 Bf4 Nc6 e3 Bf5",
+ "d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 e3 Nbd7 Bd3 dxc4 Bxc4 b5 Bd3 a6 e4 c5",
+ "d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 Bg5 h6 Bxf6 Qxf6 e3 Nd7 Qd2 dxc4 Bxc4 g6",
+ "d4 d5 c4 c6 Nf3 Nf6 e3 Bf5 Nc3 e6 Nh4 Bg6 Nxg6 hxg6 Bd2 Nbd7 Be2 Bd6 cxd5 exd5",
+ "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 e3 b5 a4 b4 Na2 e6 Bxc4 Nbd7 O-O Be7 Qe2 O-O",
+ "d4 d5 c4 c6 e3 Nf6 Nc3 e6 Nf3 Nbd7 Qc2 Bd6 Be2 O-O O-O dxc4 Bxc4 b5 Bd3 Bb7"
+],
+"Староиндийская защита":[
+ "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7 Ne1 Nd7 Be3 f5 f3 f4 Bf2 g5",
+ "d4 Nf6 c4 g6 Nf3 Bg7 g3 O-O Bg2 d6 O-O Nbd7",
+ "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 O-O Be3 e5",
+ "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Na6 Be3 Ng4 Bg5 Qe8 dxe5 dxe5 Nd5 Nf6",
+ "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O exd4 Nxd4 Re8 f3 Nc6 Be3 Nxd4 Bxd4 Be6",
+ "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 c5 d5 e6 O-O exd5 cxd5 Re8",
+ "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 O-O Be3 Nc6 Nge2 a6 Qd2 Rb8 h4 h5 Nc1 e5 d5 Nd4",
+ "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O h3 e5 d5 a5 Bg5 h6 Bh4 Na6 Bd3 Nc5",
+ "d4 Nf6 c4 g6 g3 Bg7 Bg2 O-O Nc3 d6 Nf3 Nbd7 O-O e5 e4 c6 h3 Qb6",
+ "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 Nbd7 O-O e5 Re1 c6 Bf1 Re8"
+],
+"Защита Нимцовича":[
+ "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6 a3 Bxc3 bxc3 dxc4 Bxc4 Qc7 Bd3 e5 Qc2 Re8",
+ "d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3 Qxc3 b6",
+ "d4 Nf6 c4 e6 Nc3 Bb4 e3 b6 Bd3 Bb7 Nf3 Ne4 O-O Bxc3 bxc3 f5 Qc2 O-O",
+ "d4 Nf6 c4 e6 Nc3 Bb4 Nf3 c5 e3 Nc6 Bd3 Bxc3 bxc3 d6 e4 e5 O-O O-O",
+ "d4 Nf6 c4 e6 Nc3 Bb4 Qc2 d5 a3 Bxc3 Qxc3 Ne4 Qc2 dxc4 Qxc4 O-O",
+ "d4 Nf6 c4 e6 Nc3 Bb4 f3 d5 a3 Bxc3 bxc3 c5 cxd5 exd5 e3 O-O Bd3 b6",
+ "d4 Nf6 c4 e6 Nc3 Bb4 Bg5 h6 Bh4 c5 d5 d6 e3 Bxc3 bxc3 exd5 cxd5 Qa5",
+ "d4 Nf6 c4 e6 Nc3 Bb4 Nf3 O-O Bg5 c5 e3 cxd4 exd4 h6 Bh4 d5 Rc1 dxc4",
+ "d4 Nf6 c4 e6 Nf3 b6 g3 Ba6 b3 Bb4",
+ "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3 bxc3 c5 e3 b6 Bd3 Bb7 f3 Nc6 Ne2 O-O e4 Ne8"
+],
+"Защита Грюнфельда":[
+ "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Be3 Qa5 Qd2 O-O Rc1 cxd4 cxd4 Qxd2 Kxd2 Rd8",
+ "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Rb1 O-O Be2 cxd4 cxd4 Qa5 Bd2 Qxa2 O-O Bg4",
+ "d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7 Qb3 dxc4 Qxc4 O-O e4 Bg4 Be3 Nfd7 Qb3 Nb6",
+ "d4 Nf6 c4 g6 Nc3 d5 Bf4 Bg7 e3 O-O Rc1 c5 dxc5 Ne4 Nxe4 dxe4 Qxd8 Rxd8",
+ "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Bc4 c5 Ne2 Nc6 Be3 O-O O-O Na5 Bd3 b6 Qd2 e5",
+ "d4 Nf6 c4 g6 Nc3 d5 Qb3 dxc4 Qxc4 Bg7 e4 O-O Be3 Nfd7 Qb3 Nb6 Nf3 Nc6",
+ "d4 Nf6 c4 g6 Nc3 d5 e3 Bg7 Nf3 O-O Qb3 c6 Bd2 Nbd7 cxd5 cxd5 Rc1 e6",
+ "d4 Nf6 c4 g6 f3 d5 cxd5 Nxd5 e4 Nb6 Nc3 Bg7 Be3 O-O Qd2 e5 d5 c6"
+]
+};
 const posKey=f=>f.split(' ').slice(0,3).join(' '),opMaps=new Map();
-function opMap(o){
-  let m=opMaps.get(o);if(m)return m;m=new Map();
+const sn=s=>s.replace(/[+#]/g,'');
+function opMap(o){ // позиция → ход дебюта (первая встреченная ветка, главная линия — первой); m.all — все ходы всех веток
+  let m=opMaps.get(o);if(m)return m;m=new Map();m.all=new Map();
   for(const l of [o.l,...(OPX[o.n]||[]).map(s=>s.split(' '))]){const c=new Chess();
-    for(const san of l){const k=posKey(c.fen());if(!c.move(san,{sloppy:true}))break;if(!m.has(k))m.set(k,san)}}
+    for(const san of l){const k=posKey(c.fen()),mv=c.move(san,{sloppy:true});if(!mv)break;const s=sn(mv.san);
+      if(!m.has(k))m.set(k,s);let a=m.all.get(k);if(!a)m.all.set(k,a=new Set());a.add(s)}}
   opMaps.set(o,m);return m;
+}
+function opTrack(o,h){ // h — сыгранные ходы (SAN без +/#). dev — индекс первого хода вне всех веток (или -1), exp — ход дебюта вместо него, next — следующий ход линии, done — линия/ветка закончилась
+  const m=opMap(o),c=new Chess();
+  for(let j=0;j<h.length;j++){
+    const k=posKey(c.fen()),s=m.all.get(k);
+    if(!s)return{dev:-1,exp:null,next:null,done:true}; // теория кончилась, дальше свободная игра
+    const mv=c.move(h[j],{sloppy:true});
+    if(!mv||!s.has(sn(mv.san)))return{dev:j,exp:m.get(k)||null,next:null,done:false};
+  }
+  const nx=m.get(posKey(c.fen()))||null;return{dev:-1,exp:null,next:nx,done:!nx};
 }
 const bookMain=bookMove;
 bookMove=function(s,i){
@@ -110,8 +394,8 @@ function target(){
   if(!G||!G.play||!hint||PS.promo||G.resign||!sideOk())return null;
   const fen=G.fen[G.i],ch=new Chess(fen);if(ch.game_over())return null;
   const om=bookMove(ch.turn(),G.i),x=G.R[G.i]&&G.R[G.i].l&&G.R[G.i].l[0];
-  if(om){const u=om.from+om.to+(om.promotion||'');return{u,book:true,dl:thinkSec(G.i,fen,{pv:[u],sc:0},0,[],G.elo)*1000}}
-  return x?{u:x.pv[0],dl:x.dl}:null;
+  if(om){const u=om.from+om.to+(om.promotion||'');return{u,book:true,dl:300}} // теория: сразу «✓ ходи»
+  return x?{u:x.pv[0],dl:x.dl,plan:!!x.fromPlan}:null;
 }
 const shown=t=>t&&(!PC.hide||Date.now()-G.hT0>=t.dl);
 const hintBase=hintParts;

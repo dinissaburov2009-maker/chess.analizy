@@ -859,6 +859,33 @@ const OPN=[
 ['Защита Грюнфельда','b','d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Be3 Qa5 Qd2 O-O'],
 ].map(([n,s,l])=>({n,s,l:l.split(' ').map(x=>x.replace(/[+#]/g,''))}));
 OPN.forEach(o=>bkNx(o.l)); // свои дебюты тоже считаются теорией, даже если база Lichess не загрузилась
+/* Типовые идеи миттельшпиля для каждого дебюта: «Фигура+поле» — ход этой фигуры на это поле (P — пешка, N, B, R, Q, K). */
+const OPI={
+'Итальянская партия':'Pc3 Pd3 Pd4 Ph3 Pa4 Re1 Nd2 Nf1 Ng3 Bb3 Bg5',
+'Испанская партия (Руй Лопес)':'Pc3 Pd4 Ph3 Re1 Nd2 Bc2 Pa4 Nf1 Ng3 Pd5',
+'Шотландская партия':'Be3 Pc4 Pf4 Qd2 Nc3 Bd3 Pe5 Qe2 Pb3',
+'Венская партия':'Pf4 Nf3 Pd3 Bc4 Pg3 Bg2 Pf5 Pe5',
+'Королевский гамбит':'Nf3 Pd4 Bc4 Nc3 Ph4 Pg3 Pe5',
+'Ферзевый гамбит':'Pe4 Pb4 Pb5 Bd3 Pe3 Qc2 Rc1 Bg5 Nf3',
+'Лондонская система':'Ne5 Pc3 Nd2 Bd3 Pe4 Bg3 Ph3 Qb3',
+'Каталонское начало':'Qc2 Nd2 Rd1 Pe4 Bd2 Pa4 Rc1 Pb3 Bb2',
+'Английское начало':'Pa3 Pb4 Rb1 Pd3 Pe3 Nd5 Pd4 Pb5',
+'Начало Рети':'Pc4 Pd3 Pe4 Pb3 Bb2 Nd2 Re1 Pd4 Rb1',
+'Сицилианская: Найдорф':'Pb5 Be6 Pd5 Rc8 Qc7 Nd7 Be7',
+'Сицилианская: Дракон':'Rc8 Pd5 Nc6 Bd7 Pa5 Pb5 Qa5 Ne5 Nc4',
+'Французская защита':'Pc5 Pf6 Nc6 Qb6 Pc4 Nd7 Pb6',
+'Защита Каро-Канн':'Pc5 Pe6 Bg6 Nd7 Nf6 Be7 Qc7',
+'Защита Пирца':'Pc6 Pb5 Pe5 Pc5 Nd7 Qa5',
+'Скандинавская защита':'Pc6 Bf5 Pe6 Be7 Bg6 Qd6 Nd7',
+'Русская партия (Петров)':'Pd5 Nc6 Re8 Bf5 Be7 Pc6 Bg4 Qd7',
+'Берлинская защита':'Ke8 Ke7 Pc5 Bd7 Be6 Pa5',
+'Ферзевый гамбит: отказанный':'Pc5 Pb6 Bb7 Re8 Nd7 Pc6 Ne4 Pe5',
+'Ферзевый гамбит: принятый':'Pc5 Pa6 Pb5 Bb7 Nc6 Rd8 Qc7 Be7',
+'Славянская защита':'Bf5 Pe6 Pb5 Pc5 Bb4 Nd7 Bg4 Pe5',
+'Староиндийская защита':'Pe5 Pf5 Pf4 Pg5 Nh5 Nc6 Pc6 Ne8 Na6',
+'Защита Нимцовича':'Pc5 Pd5 Pb6 Bb7 Ne4 Pf5 Pe5 Re8 Nc6 Qc7',
+'Защита Грюнфельда':'Pc5 Qa5 Bg4 Nc6 Rd8 Pe6 Pb6 Nb6'};
+OPN.forEach(o=>{o.ix=(OPI[o.n]||'').split(' ').filter(Boolean)});
 const PC=Object.assign({mode:'eng',side:'w',ow:'',ob:'',assist:true,elo:1600,live:true,eng:'sf',ml:1600,mt:100,mh:80,tc:'0',wait:true,hide:false},(()=>{try{return JSON.parse(localStorage.getItem('ca_pc')||'{}')}catch(e){return{}}})());
 PC.mode='two'; // соперник сам не ходит: обе стороны двигаете вы
 const savePC=()=>{try{localStorage.setItem('ca_pc',JSON.stringify(PC))}catch(e){}};
@@ -1008,16 +1035,78 @@ async function sfMoveEval(fen,u,tw,id){ // оценка одного конкр�
     await lvSearch(fen,'go searchmoves '+u+' movetime 400',l=>{if(!l.startsWith('info')||!/ score /.test(l)||/bound/.test(l)||!/ pv /.test(l))return;
       const m=l.match(/score (cp|mate) (-?\d+)/);if(!m)return;out={sc:scOf(m,tw),pv:l.match(/ pv (.+)$/)[1].trim().split(/\s+/),d:+(l.match(/ depth (\d+)/)||[0,0])[1]}});
     return out}catch(e){return null}}
+/* ---- человеческая логика подсказок: многоходовый план, анти-топтание, идеи дебютов, порог ошибки ---- */
+const uciOf=m=>m.from+m.to+(m.promotion||'');
+const clc=v=>Math.max(-2000,Math.min(2000,v||0));
+function planSync(g,i){ // продолжение плана на этой позиции: {u — следующий ход плана, fl — соперник пока шёл по плану} или null
+  const P=g.pl;if(!P)return null;
+  const k=(i-P.s)/2;
+  if(k===0)return null; // план построен на этой самой позиции — продолжением ещё не считается
+  if(k<0||k%1||k>=P.ours.length){g.pl=g.plan=null;return null}
+  let fl=true;
+  for(let j=0;j<k;j++){const a=g.mv[P.s+2*j],b=g.mv[P.s+2*j+1];
+    if(!a||uciOf(a)!==P.ours[j]){g.pl=g.plan=null;return null} // сами пошли не по плану — план снят
+    if(P.opp[j]!==undefined&&(!b||uciOf(b)!==P.opp[j]))fl=false}
+  return{u:P.ours[k],fl};
+}
+function planSave(g,i,pv){ // новый план из линии Stockfish выбранного хода: наши ходы pv[0],pv[2],… и ожидаемые ответы pv[1],pv[3],… (до 5 наших ходов)
+  const ours=[],opp=[];
+  for(let k=0;k<pv.length&&ours.length<5;k+=2){ours.push(pv[k]);if(pv[k+1])opp.push(pv[k+1])}
+  g.pl={s:i,ours,opp};
+}
+function hintChess(g,i,fen){ // Chess с историей партии (нужна для повторений); если не вышло — только позиция
+  try{const c=new Chess(g.fen[0]);for(let k=0;k<i;k++)if(!c.move(g.mv[k].san,{sloppy:true}))throw 0;
+    if(c.fen().split(' ').slice(0,3).join(' ')===fen.split(' ').slice(0,3).join(' '))return{c,h:true}}catch(e){}
+  return{c:new Chess(fen),h:false};
+}
+function ideaSet(g,i){ // идеи выбранного дебюта — только в первые ~25 ходов и пока партия не свернула с него слишком рано
+  if(i>50||typeof opTrack!='function')return null;
+  const o=lineFor(g.me);if(!o||!o.ix||!o.ix.length)return null;
+  const t=opTrack(o,g.mv.slice(0,i).map(m=>m.san.replace(/[+#]/g,'')));
+  return t.dev>=0&&t.dev<8?null:new Set(o.ix);
+}
+function errThr(g,i,L,tw,endg){ // порог ошибки для «Maia + SF»: в спокойной позиции строже заданного, под давлением на 30–50 сп шире
+  let thr=Math.max(40,Math.round(PC.mh*.8*(endg?.85:1))); // эндшпиль (≤10 фигур) — ещё строже
+  const gap=L[1]?clc(tw*(L[0].sc-L[1].sc)):500, // разрыв 1-го и 2-го хода: единственный хороший ход
+    pr=[g.R[i-1],g.R[i-2]].find(x=>x&&x.l&&x.l.length),drop=pr?clc(tw*(pr.sc-L[0].sc)):0, // просадка оценки после хода соперника
+    left=g.ck&&g.ck[g.me]!=null?g.ck[g.me]/1000:1e9, // цейтнот
+    p=Math.max(Math.min(1,Math.max(0,(gap-80)/220)),Math.min(1,Math.max(0,(drop-60)/160)),left<30?Math.min(1,(30-left)/5):0);
+  if(p>=.3)thr+=30+Math.round(20*Math.min(1,(p-.3)/.7));
+  return thr;
+}
 async function maHint(id,fen,L,tw,g){ // подсказки: ходы, которые выбрал бы человек этого уровня (вероятность показана рядом)
   const net=await maEnsure();if(id!==LV.seq||G!==g)return;
   if(!net){lvShow(id,fen,humanPick(fen,L,tw,g.elo),g.elo,L[0].sc);return}
-  const r=Maia.predict(net,g.fen.slice(0,g.i+1),maLegal(fen)),pm=new Map(r.moves.map(m=>[m.uci,m.p])),thr=PC.eng=='hyb'?PC.mh:1e9;
+  const i=g.i,r=Maia.predict(net,g.fen.slice(0,i+1),maLegal(fen)),pm=new Map(r.moves.map(m=>[m.uci,m.p])),
+    pieces=fen.split(' ')[0].replace(/[^a-zA-Z]/g,'').length,endg=pieces<=10,elo=g.elo||PC.ml||1600;
   L.forEach(x=>{x.loss=Math.min(1000,tw*(L[0].sc-x.sc));x.mp=pm.get(x.pv[0])||0});
+  const thr=PC.eng=='hyb'?errThr(g,i,L,tw,endg):1e9,ps=planSync(g,i);
   let pool=L.filter(x=>x.loss<=thr);if(!pool.length)pool=[L[0]];
-  if(PC.eng=='maia'){const have=new Set(L.map(x=>x.pv[0]));
-    for(const m of r.moves.slice(0,3)){if(m.p<.08||have.has(m.uci))continue;const e=await sfMoveEval(fen,m.uci,tw,id);if(id!==LV.seq||G!==g)return;
+  const have=new Set(L.map(x=>x.pv[0]));
+  if(ps&&!have.has(ps.u)&&maLegal(fen).includes(ps.u)){have.add(ps.u); // следующий ход плана не попал в лучшие линии — оценим его отдельно
+    const e=await sfMoveEval(fen,ps.u,tw,id);if(id!==LV.seq||G!==g)return;
+    if(e){e.mp=pm.get(ps.u)||0;e.loss=Math.min(1000,tw*(L[0].sc-e.sc));if(e.loss<=Math.min(110,thr))pool.push(e)}}
+  if(PC.eng=='maia'){
+    for(const m of r.moves.slice(0,3)){if(m.p<.08||have.has(m.uci))continue;have.add(m.uci);const e=await sfMoveEval(fen,m.uci,tw,id);if(id!==LV.seq||G!==g)return;
       if(e){e.mp=m.p;e.loss=Math.min(1000,tw*(L[0].sc-e.sc));pool.push(e)}}}
-  pool.sort((a,b)=>b.mp-a.mp);const top=pool.slice(0,3),best=L[0];best.best=true;if(!top.includes(best))top[Math.min(2,top.length)]=best;lvShow(id,fen,top,g.elo,L[0].sc)}
+  const hc=hintChess(g,i,fen),ide=ideaSet(g,i),prev=i>=2?g.mv[i-2]:null,win=tw*L[0].sc>120,
+    kb=(.25+Math.max(0,Math.min(1,(elo-1100)/800)))*(endg?1.5:1); // сила опоры на план: растёт с Эло и в эндшпиле
+  for(const x of pool){
+    const u=x.pv[0];let w=x.mp,mv=null;
+    try{mv=hc.c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'})}catch(e){}
+    if(mv){
+      if(prev&&prev.to===u.slice(0,2)&&prev.from===u.slice(2,4)&&!mv.captured&&!/[+#]/.test(mv.san)){w*=.15;x.stall=true} // топтание: фигура просто идёт назад
+      if(win&&hc.h&&hc.c.in_threefold_repetition()){w*=.02;x.rep=true} // при перевесе не уходим в ничью повторением
+      if(ide&&x.loss<=80&&ide.has((mv.piece=='p'?'P':mv.piece.toUpperCase())+mv.to)){w*=1.25;x.idea=true} // идея дебюта
+      hc.c.undo()}
+    if(ps&&u===ps.u&&x.loss<=110){const k=kb*(ps.fl?1:.5);w=w*(1+k)+.06*k;x.fromPlan=true} // продолжение плана
+    x.w=w}
+  pool.sort((a,b)=>b.w-a.w);
+  const top=pool.slice(0,3),best=L.find(x=>!x.rep)||L[0];best.best=true;if(!top.includes(best))top[Math.min(2,top.length)]=best;
+  if(!(ps&&top[0].pv[0]===ps.u))planSave(g,i,top[0].pv); // вышли из плана — строим новый по линии Stockfish
+  const P=g.pl,k=P?(i-P.s)/2:0;
+  g.plan=P?{at:k>0?i:i+2,u:P.ours.slice(k>0?k:1)}:null; // для timer.js: будущие наши ходы по плану
+  lvShow(id,fen,top,g.elo,L[0].sc)}
 async function maiaMove(fen,g,i,ok){ // ход соперника
   const net=await maEnsure();if(!net||!ok())return null;
   const legal=maLegal(fen);if(!legal.length)return null;
@@ -1166,10 +1255,10 @@ function opCard(){
   const h=G.mv.slice(0,G.i).map(m=>m.san.replace(/[+#]/g,'')),rows=[];
   for(const s of ['w','b']){const o=lineFor(s);if(!o)continue;
     const eng=G.mode=='eng',mine=s==G.me,who=mine?'Ваш дебют':'Дебют движка',sub=mine?'':' (по линии вашего дебюта)',
-      k=h.findIndex((x,j)=>j<o.l.length&&x!=o.l[j]);let col,txt;
-    if(k>=0){col='#f7c631';txt='вне линии: на ходу '+ply(k)+' сыграно '+h[k]+' вместо '+o.l[k]}
-    else if(h.length>=o.l.length){col='#81b64c';txt='линия пройдена полностью ✓'}
-    else{col='#b36ae2';txt='ход '+h.length+' из '+o.l.length+(mine&&new Chess(G.fen[G.i]).turn()==s?' · дальше: <b>'+o.l[h.length]+'</b>':'')}
+      t=opTrack(o,h),onMain=h.every((x,j)=>j>=o.l.length||x==o.l[j]);let col,txt; // opTrack учитывает все ветки OPX, как и bookMove
+    if(t.dev>=0){col='#f7c631';txt='вне линии: на ходу '+ply(t.dev)+' сыграно '+h[t.dev]+(t.exp?' вместо '+t.exp:'')}
+    else if(t.done){col='#81b64c';txt='линия пройдена полностью ✓'}
+    else{col='#b36ae2';txt='ход '+h.length+(onMain?' из '+o.l.length:' · ветка')+(mine&&new Chess(G.fen[G.i]).turn()==s?' · дальше: <b>'+t.next+'</b>':'')}
     rows.push(`<div class="opr"><i style="background:${col}"></i><span><b>${who}</b>${sub}: ${esc(o.n)}<br><small>${txt}</small></span></div>`)}
   $('ocard').hidden=!rows.length;$('ocard').innerHTML=rows.join('');
 }
