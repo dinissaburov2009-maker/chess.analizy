@@ -13,7 +13,8 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
   if(bookHas(i,m.san))return .3; // теория: ход «из головы», без статистики
   const left=base&&G.ck?G.ck[m.color]/1000:0,thr=Math.max(25,base*.2),low=base&&left<Math.max(15,base*.15),
     rush=base&&G.ck?Math.max(0,Math.min(1,left/thr)):1, // 1 — времени вдоволь, к 0 — цейтнот
-    jt=jit(fen+u),last=G.mv[i-1],recap=!!(last&&last.captured&&m.captured&&last.to==m.to),pl=planned(i,u,ln);
+    jt=jit(fen+u+(G.seed||'')),last=G.mv[i-1],recap=!!(last&&last.captured&&m.captured&&last.to==m.to),pl=planned(i,u,ln);
+  if(n==1||/#/.test(m.san))return .4+.5*jt; // единственный ход и мат в 1 — мгновенно, что бы ни говорила статистика
   let t=null,fromStat=false;
   if(TIMES){
     const kind=n==1?'o':recap?'r':m.captured?'c':/[+#]/.test(m.san)?'h':'q',
@@ -27,12 +28,20 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
   else if(!pl&&!low&&(ctl=='blitz'||ctl=='rapid')&&lines&&lines[0]&&G.R[i-1]&&G.R[i-1].l&&G.R[i-1].l.length&&Math.abs(cpc(lines[0].sc)-cpc(G.R[i-1].sc))>=150)
     t+=(ctl=='blitz'?.7:1.4)*(.5+jt); // оценка резко сдвинулась — пауза, чтобы «осмотреться»
   t*=fromStat?(low?.7+.3*rush:.55+.45*rush):.3+.7*rush; // плавное ускорение в цейтноте
+  const gap=lines&&lines[1]?Math.abs(cpc(lines[0].sc)-cpc(lines[1].sc)):null,num=+fen.split(' ')[5],
+    hardMid=gap!=null&&gap<=30&&num>10&&num<=35&&fen.split(' ')[0].replace(/[^a-zA-Z]/g,'').length>10;
+  if(!recap&&!pl){
+    if(jt>.87&&!low&&(ln.doubt||hardMid))t*=2+.8*jit(fen+'tail'+(G.seed||'')); // человеческая развилка: редкая долгая пауза
+    else if(jt<.35&&!ln.doubt&&!/\+/.test(m.san)&&!(gap>=150))t*=.72; // «поток»: спокойные ходы сериями
+  }
+  t*=G.moodSpd||1;
   if(base)t=Math.min(t,left/(10+10*(1-rush))+inc*.7);
+  if(m.promotion)t=Math.min(t,1);
   return Math.max(.3,Math.min(40,t));
 }
 function botMs(i,fen,u,t0){ // пауза бота перед ходом
   if(PC.wait===false){G.botEnd=0;return 0}
-  const ms=thinkSec(i,fen,{pv:[u],sc:0},1,[],G.elo)*1000;G.botEnd=t0+ms;return ms;
+  const ms=thinkSec(i,fen,{pv:[u],sc:0},1,[],G.elo)*1000;G.botT0=t0;G.botEnd=t0+ms;return ms;
 }
 
 /* ---- часы ---- */
@@ -63,31 +72,35 @@ function ckPaint(){
 }
 /* ---- таймер на доске ---- */
 function tmrPaint(){
-  const e=$('tmr'),fen=G.fen[G.i],ch=new Chess(fen);let txt='',done=false;
+  const e=$('tmr'),fen=G.fen[G.i],ch=new Chess(fen);let txt='',done=false,p=0,rest=0;
   if(!G.resign&&!ch.game_over()&&!PS.promo){
     if(G.mode=='eng'&&ch.turn()!=G.me){
-      if(G.think&&G.botEnd>Date.now())txt='⏱ соперник '+((G.botEnd-Date.now())/1000).toFixed(1)+' с';
+      if(G.think&&G.botEnd>Date.now()){txt='⏱ соперник '+((G.botEnd-Date.now())/1000).toFixed(1)+' с';p=1-(G.botEnd-Date.now())/Math.max(1,G.botEnd-G.botT0)}
     }else if(hint&&sideOk()){
       const x=target();
       if(!x){const why=$('st').textContent;txt='⏳ '+(Date.now()-stuckAt>4000&&why?why.slice(0,34):'ищу ход… '+((Date.now()-G.hT0)/1000).toFixed(1)+' с')}
       else{const left=(x.dl-(Date.now()-G.hT0))/1000,mv=PC.hide&&left>0?'':' · '+san1(fen,x.u)+(x.book?' · дебют':x.plan?' · план':'');
-        done=left<=0;txt=(done?'✓ ходи':'⏱ '+left.toFixed(1)+' из '+(x.dl/1000).toFixed(1)+' с')+mv}
+        done=left<=0;rest=Math.max(0,left);p=1-rest*1000/Math.max(1,x.dl);txt=(done?'✓ ходи':'⏱ '+left.toFixed(1)+' из '+(x.dl/1000).toFixed(1)+' с')+mv}
     }
   }
   e.textContent=txt;e.hidden=!txt;e.classList.toggle('go',done);
+  p=Math.round(Math.max(0,Math.min(1,p))*100)+'%';e.style.setProperty('--p',p);
+  const bar=$('hpg'),cnt=$('hcnt'),ph=$('hph'); // прогресс в #lines обновляем на месте, чтобы кнопка не перерисовывалась
+  if(bar)bar.style.width=p;if(cnt)cnt.textContent=p+' · ещё '+rest.toFixed(1)+' с';if(ph&&G.phase)ph.textContent=G.phase;
 }
 let stuckKey='',stuckAt=0,stuckSt='',stuckN=0;
 for(const c of 'wb')for(const p of 'pnbrqk'){const im=new Image();im.src='pieces/'+c+p+'.svg'} // фигуры грузим заранее
 async function maiaOnly(){ // Stockfish не отвечает: ход подсказывает одна Maia
   const g=G,i=g.i,fen=g.fen[i],net=await maEnsure();if(!net||G!==g||g.i!==i||g.R[i])return;
   const l=Maia.predict(net,g.fen.slice(0,i+1),maLegal(fen)).moves.slice(0,3).map(m=>({pv:[m.uci],sc:0,mp:m.p,d:0,dl:0}));
+  if(!l.length)return;const doubt=l[0].mp<.35||(!!l[1]&&l[0].mp-l[1].mp<.1);l.forEach(x=>x.doubt=doubt);
   l[0].dl=thinkSec(i,fen,l[0],0,l,g.elo)*1000;g.R[i]={sc:0,l};pdraw(false);
 }
 setInterval(()=>{
   if(!G||!G.play){const e=$('tmr');if(e)e.hidden=true;return}
   ckSync();ckPaint();tmrPaint();
   const t=target(),lk=G.fen[G.i]+(shown(t)?t.u:'');
-  if(lk!==litKey){litKey=lk;$('arr').innerHTML=hintParts().ar}
+  if(lk!==litKey){litKey=lk;const h=hintParts();$('arr').innerHTML=h.ar;$('lines').innerHTML=h.L}
   // страховка: нет подсказки — через 8 с спрашиваем Maia, после 30 с тишины перезапускаем движок
   const need=hint&&!G.resign&&sideOk()&&!G.R[G.i]&&!new Chess(G.fen[G.i]).game_over(),key=need?G.fen[G.i]:'',st=$('st').textContent;
   if(key!==stuckKey){stuckKey=key;stuckAt=Date.now();stuckSt=st;stuckN=0}
@@ -399,26 +412,51 @@ function target(){
 }
 const shown=t=>t&&(!PC.hide||Date.now()-G.hT0>=t.dl);
 const hintBase=hintParts;
-hintParts=function(){ // не больше двух ходов: что сыграть (дебют / Maia) и лучший ход Stockfish
+const BLUE='#38c6f4',GOLD='#c9a24b';
+function planLine(t,mine){ // продолжение главного хода: {u — следующий наш ход (uci), san — до 3 наших ходов}
+  const P=G.pl,k=P?(G.i-P.s)/2:-1;let seq=null;
+  if(P&&k>=0&&k%1===0&&P.ours[k]===t.u){seq=[];for(let j=k;j<P.ours.length&&j<k+4;j++){seq.push(P.ours[j]);if(!P.opp[j])break;seq.push(P.opp[j])}}
+  else if(mine&&mine.pv)seq=mine.pv.slice(0,7);
+  if(!seq||seq.length<3)return null;
+  const c=new Chess(G.fen[G.i]),san=[];let u=null;
+  for(let j=0;j<seq.length;j++){const m=tryMv(c,seq[j]);if(!m)break;if(j&&j%2===0){san.push(m.san);if(!u)u=m.from+m.to+(m.promotion||'')}}
+  return u?{u,san}:null;
+}
+function planArrow(u){
+  const [x1,y1]=xy(u.slice(0,2)),[x2,y2]=xy(u.slice(2,4)),a=[x1*10+5,y1*10+5],b=[x2*10+5,y2*10+5],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,e=[b[0]-ux*2.6,b[1]-uy*2.6];
+  return `<g opacity=".45"><line x1="${a[0]}" y1="${a[1]}" x2="${e[0]}" y2="${e[1]}" stroke="${BLUE}" stroke-width="1.3" stroke-dasharray="2.5,2"/><polygon points="${b[0]},${b[1]} ${e[0]-uy*1.7},${e[1]+ux*1.7} ${e[0]+uy*1.7},${e[1]-ux*1.7}" fill="${BLUE}"/></g>`;
+}
+const pctBadge=x=>{if(!x||x.mp==null)return '';const v=x.mp*100;
+  return `<span class="pct"><i><u style="width:${Math.min(100,Math.max(2,v))}%"></u></i>${v<1?'&lt;1':Math.round(v)}% людей</span>`};
+const pills=x=>!x?'':(x.fromPlan?'<span class="pill pp">🎯 план</span>':'')+(x.idea?'<span class="pill pi">📖 идея</span>':'')+(x.simp?'<span class="pill ps">⚖ размен</span>':'');
+hintParts=function(){ // главный ход крупно, под ним 1–2 запасных, план и легенда
   if(!hint||!sideOk()||G.resign||new Chess(G.fen[G.i]).game_over())return hintBase();
-  const t=target(),fen=G.fen[G.i],note=x=>({ar:'',L:'<span style="color:var(--m)">'+x+'</span>'});
-  if(!t)return note('Движок думает…');
-  if(!shown(t))return note('Ход появится после таймера');
-  const l=(G.R[G.i]&&G.R[G.i].l)||[],mine=l.find(x=>x.pv[0]===t.u),sf=PC.eng!='sf'?l.find(x=>x.best):null,two=sf&&sf.pv[0]!==t.u;
-  const sq=q=>{const [x,y]=xy(q);return `<rect x="${x*10}" y="${y*10}" width="10" height="10" fill="${col}" fill-opacity=".55"/>`};
-  const row=(tag,col,u,extra)=>`<div><b style="background:${col}">${tag}</b><span>${san1(fen,u)}${extra}</span></div>`;
-  const pct=mine&&mine.mp!=null?' <small>· '+Math.round(mine.mp*100)+'%</small>':'';
-  const col='#38c6f4'; // названный ход всегда голубой
-  let L=row(t.book?'Дебют':PC.eng!='sf'?'Maia':'Ход',col,t.u,pct+(sf&&!two?' <small>· он же лучший SF</small>':''));
-  if(two)L+=row('SF '+fmt(sf.sc),'#fff',sf.pv[0],'');
-  return{ar:sq(t.u.slice(0,2))+sq(t.u.slice(2,4))+(two?arrow(sf.pv[0],'#c9a24b'):'')+arrow(t.u,col),L};
+  const t=target(),fen=G.fen[G.i],r=G.R[G.i];
+  const crit=r&&G.crit===fen?'<div class="crit">⚠ Критический момент (нужна точность)</div>':'';
+  if(!t)return{ar:'',L:`<span id="hph" style="color:var(--m)">${G.phase||'Движок думает…'}</span>`};
+  if(!shown(t))return{ar:'',L:crit+'<div class="wait"><span>Ход появится после таймера</span><span id="hcnt"></span><button data-skip="1">Показать сразу</button></div><div class="pg"><div id="hpg"></div></div>'};
+  const l=(r&&r.l)||[],mine=l.find(x=>x.pv[0]===t.u),sf=PC.eng!='sf'?l.find(x=>x.best):null,two=!!sf&&sf.pv[0]!==t.u;
+  const sq=q=>{const [x,y]=xy(q);return `<rect x="${x*10}" y="${y*10}" width="10" height="10" fill="${BLUE}" fill-opacity=".55"/>`};
+  const row=(cls,tag,col,u,x,extra)=>`<div class="hr ${cls}"><b style="background:${col}">${tag}</b><span class="mv">${san1(fen,u)}</span>${extra}${pills(x)}${pctBadge(x)}</div>`;
+  let L=crit+row('main',t.book?'Дебют':PC.eng!='sf'?'Maia':'Ход',BLUE,t.u,mine,sf&&!two?'<span class="pill">лучший SF</span>':'');
+  const alts=l.filter(x=>x.pv[0]!==t.u).sort((a,b)=>(b===sf)-(a===sf)).slice(0,2);
+  for(const x of alts)L+=row('alt',x===sf&&two?'SF '+fmt(x.sc):fmt(x.sc),x===sf&&two?GOLD:'#bbb9b4',x.pv[0],x,'');
+  const p=planLine(t,mine);
+  if(p)L+=`<div class="plan">🎯 План далее: ${p.san.join(' → ')}</div>`;
+  L+=`<div class="leg"><span style="color:${BLUE}">● Главный ход</span>${p?`<span style="color:${BLUE};opacity:.7">┄ План далее</span>`:''}${two?`<span style="color:${GOLD}">● Лучший SF</span>`:''}</div>`;
+  return{ar:sq(t.u.slice(0,2))+sq(t.u.slice(2,4))+(p?planArrow(p.u):'')+(two?arrow(sf.pv[0],GOLD):'')+arrow(t.u,BLUE),L};
 };
 let litKey='';
 
 /* ---- настройки ---- */
 (function(){
   const st=document.createElement('style');
-  st.textContent='#tmr{position:absolute;left:50%;top:4px;transform:translateX(-50%);z-index:5;background:#000c;color:#fff;font:700 14px system-ui;padding:4px 10px;border-radius:20px;pointer-events:none;white-space:nowrap;opacity:.9}#tmr.go{background:#5d8a34}.ck-t{margin-left:auto;background:#1b1a18;padding:2px 10px;border-radius:5px;font:700 18px ui-monospace,monospace}.ck-t.low{background:#a33}';
+  st.textContent='#tmr{position:absolute;left:50%;top:4px;transform:translateX(-50%);z-index:5;background:#000c;color:#fff;font:700 14px system-ui;padding:4px 10px;border-radius:20px;pointer-events:none;white-space:nowrap;opacity:.9}#tmr.go{background:#5d8a34}#tmr:not(.go){background:linear-gradient(90deg,#23687f var(--p,0%),#000c var(--p,0%))}.ck-t{margin-left:auto;background:#1b1a18;padding:2px 10px;border-radius:5px;font:700 18px ui-monospace,monospace}.ck-t.low{background:#a33}'
+    +'#lines .hr{flex-wrap:wrap;align-items:center;gap:6px}#lines .hr span{overflow:visible;text-overflow:clip}#lines .hr.main .mv{font-size:15px;font-weight:800;color:#fff}#lines .hr.alt{font-size:12px;padding:1px 0;opacity:.72}#lines .hr.alt .mv{font-size:13px;font-weight:600}'
+    +'#lines .pct{margin-left:auto;flex:none;display:flex;align-items:center;gap:5px;font-size:11px}.pct i{width:36px;height:5px;border-radius:3px;background:#55524d;overflow:hidden}.pct u{display:block;height:100%;background:#ff9f2e}'
+    +'#lines .pill{font-size:11px;border-radius:10px;padding:0 7px;background:#4a4743;color:#fff}#lines .pill.pp{background:#1f5266}#lines .pill.pi{background:#5b4a35}#lines .pill.ps{background:#47502f}'
+    +'#lines .crit{background:#f2a93b;color:#231a08;font-weight:800;border-radius:7px;padding:5px 9px;margin-bottom:3px}#lines .plan{color:#a8dff2}#lines .leg{flex-wrap:wrap;gap:10px;font-size:11px}#lines .leg span{overflow:visible}'
+    +'#lines .wait{align-items:center;flex-wrap:wrap;color:var(--m)}#lines .wait button{margin-left:auto;background:#3d3a37;color:#fff;border:0;border-radius:6px;padding:3px 9px;font-size:12px}#lines .pg{height:7px;padding:0;background:#403d39;border-radius:4px;overflow:hidden}#hpg{width:0;background:#38c6f4}';
   document.head.append(st);
   const t=document.createElement('div');t.id='tmr';t.hidden=true;$('board').append(t);
   const card=document.createElement('div');card.className='card';

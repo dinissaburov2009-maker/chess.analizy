@@ -157,6 +157,19 @@ details.set summary::after{content:"+";float:right;color:var(--m)}details.set[op
 .opr{display:flex;gap:9px;align-items:flex-start;font-size:13px}.opr i{width:9px;height:9px;border-radius:50%;margin-top:5px;flex:none}.opr small{color:var(--m);font-size:12px}
 #ctl3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#ctl3 button{height:46px;font-size:13px}
 #ctl3 .dg{background:#4a2f2e}
+.sgs.pre{grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin-top:4px}.sgs.pre .sg small{line-height:1.35}
+#s-mbox details.set .setb{gap:4px}
+@media(max-width:899px){
+body.playing header{padding:6px 12px 2px}body.playing header .ib,body.playing header .hb{padding-top:4px;padding-bottom:4px}
+#rev.play .wrap{gap:6px}
+#rev.play .left,#rev.play .right{display:contents}
+#rev.play .left>*,#rev.play .right>*{order:10}
+#rev.play #pTop{order:1}#rev.play .bw{order:2}#rev.play #pBot{order:3}
+#rev.play #lines{order:4}#rev.play #ocard{order:5}#rev.play #card{order:6}
+#rev.play #ctl3{order:7}#rev.play #ctl2{order:8}#rev.play #ctl{order:9}
+#rev.play #stc{order:11}#rev.play #mvc{order:12}#rev.play #back{order:13}
+#rev.play #ctl button{height:38px}
+}
 </style>
 </head>
 <body>
@@ -213,6 +226,9 @@ details.set summary::after{content:"+";float:right;color:var(--m)}details.set[op
       <small id="elon"></small>
       <label class="ck" style="margin-top:10px"><input type="checkbox" id="olv"><span>Оценивать каждый ход по ходу партии (Блестящий, Отличный, Ошибка…)</span></label></div>
     <div class="card" id="s-mbox"><div class="gl-h" style="margin:0"><b>Движок</b><span id="mlv"></span></div>
+      <div class="sgs pre" id="s-pre"></div>
+      <small id="mnote"></small>
+      <details class="set"><summary>Тонкая настройка вручную</summary><div class="setb">
       <div class="chips" id="s-eng"></div>
       <div id="s-mset">
         <div class="gl-h" style="margin:12px 0 0"><b>Уровень Maia</b><span id="mlvv"></span></div>
@@ -220,9 +236,9 @@ details.set summary::after{content:"+";float:right;color:var(--m)}details.set[op
         <div id="s-mt"><div class="gl-h" style="margin:12px 0 0"><b>Разнообразие ходов</b><span id="mtv"></span></div>
         <input type="range" id="mtmp" min="30" max="200" step="5"></div>
         <div id="s-mh"><div class="gl-h" style="margin:12px 0 0"><b>Порог ошибки Stockfish</b><span id="mhv"></span></div>
-        <input type="range" id="mthr" min="10" max="300" step="10"></div>
+        <input type="range" id="mthr" min="10" max="300" step="5"></div>
       </div>
-      <small id="mnote"></small></div>
+      </div></details></div>
     <div class="gobar"><button class="btn big" id="pgo">Начать партию</button></div>
   </div>
 </section>
@@ -242,12 +258,12 @@ details.set summary::after{content:"+";float:right;color:var(--m)}details.set[op
     <div class="card" id="ocard" hidden></div>
     <div class="card" id="card"></div>
     <div class="card" id="lines"></div>
-    <div class="card"><div id="st"></div><div id="pbw"><div id="pb"></div></div><button class="btn" id="stp" style="margin-top:8px;width:100%">Остановить разбор и показать итог</button></div>
+    <div class="card" id="stc"><div id="st"></div><div id="pbw"><div id="pb"></div></div><button class="btn" id="stp" style="margin-top:8px;width:100%">Остановить разбор и показать итог</button></div>
     <div class="card"><svg id="gr" viewBox="0 0 300 64" preserveAspectRatio="none"></svg></div>
     <div class="card" id="sum" hidden></div>
     <div class="card" id="exp" hidden><b>Экспорт партии</b><select id="xf"><option value="chesscom">PGN · как Chess.com (оценки, часы, комментарии)</option><option value="lichess">PGN · как Lichess (%eval, %clk, NAG, варианты)</option><option value="full">PGN · максимум (всё + лучшие линии)</option><option value="lines">PGN · топ-линии движка на каждом ходу</option><option value="eval">PGN · только %eval (ChessBase, SCID, Arena)</option><option value="nag">PGN · только символы !! ! ?! ? ??</option><option value="clean">PGN · чистый, с заголовками и дебютом</option><option value="json">JSON · все данные хода</option><option value="csv">CSV · таблица ходов</option><option value="fen">FEN · список позиций</option></select><div class="row"><button class="btn" id="xc">Копировать</button><button class="btn" id="xd">Скачать</button></div><div id="xs"></div></div>
     <div class="card" id="xp" hidden></div>
-    <div class="card"><div id="mv"></div></div>
+    <div class="card" id="mvc"><div id="mv"></div></div>
     <button class="btn" id="back">Другая партия</button>
   </div>
  </div>
@@ -770,8 +786,10 @@ document.addEventListener('keydown',e=>{if(!G||$('rev').hidden||/TEXTAREA|INPUT/
 $('back').onclick=()=>{JOB++;stopPlay();if(W){W.terminate();W=null}unlock();lvKill();setMode(false);hint=false;$('bh').classList.remove('on');G=null;$('rev').hidden=true;$('home').hidden=false;renderStat()};
 
 /* ---------- запуск ---------- */
-async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
-function unlock(){try{wl&&wl.release()}catch(e){}wl=null}
+let wlTok=0;
+async function lock(){if(wl&&!wl.released)return;const t=++wlTok;try{const x=await navigator.wakeLock.request('screen');if(t!==wlTok){x.release();return}wl=x}catch(e){}}
+function unlock(){wlTok++;try{wl&&wl.release()}catch(e){}wl=null}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&G&&G.play)lock()});
 $('go').onclick=()=>{
   const txt=(pickSrc()||'').replace(/\r/g,'').trim().replace(/^((?:\[[^\n]*\][ \t]*\n)+)(?!\[|\n)/,'$1\n'),c=new Chess();
   if(!txt)return msg('Выберите партию из списка или вставьте PGN.');if(!c.load_pgn(txt,{sloppy:true}))return msg('Не удалось прочитать PGN. Проверьте текст партии.');
@@ -907,6 +925,7 @@ function engLabel(){const c=LV.caps,n=LV.sp?LV.sp.name:'Stockfish';
     :n+' · ⚠ эта сборка не умеет ограничивать силу, соперник играет на максимуме'}
 
 function setMode(play){
+  $('rev').classList.toggle('play',!!play);document.body.classList.toggle('playing',!!play);
   $('ctl3').hidden=!play;$('ocard').hidden=!play;$('be').hidden=play;$('bp').hidden=play;
   $('pbw').style.display=play?'none':'';$('stp').hidden=play;$('gr').parentNode.hidden=play;
   $('back').textContent=play?'На главную':'Другая партия';$('bh').textContent=play?'Подсказки':'Подсказка';
@@ -943,22 +962,29 @@ async function lvOpts(mpv,elo){const w=LV.w,c=LV.caps||{};
   await lvCmd('isready','readyok')}
 const lvSearch=(fen,go,info)=>new Promise(res=>{LV.busy=true;LV.on=l=>{if(l.startsWith('bestmove')){LV.on=null;res(l.split(' ')[1])}else if(info)info(l)};LV.w.postMessage('position fen '+fen);LV.w.postMessage(go)});
 
+const lvPhase=t=>{if(G){G.phase=t;$('st').textContent=t}};
 async function lvGo(fen){ // подсказки только за ваш цвет: на «Макс» сильнейшие линии, на остальных уровнях — ходы, которые такой игрок знает
   const id=++LV.seq,g=G;
   if(g.hk!==fen){g.hk=fen;g.hT0=Date.now()} // с этого момента «идут» секунды на поиск хода
   if(new Chess(fen).game_over()){lvStop();if(G&&G.play){G.R[G.i]=null;pdraw(false)}lvKick();return}
   if(!await lvEnsure()||id!==LV.seq)return;
   await lvIdle();if(id!==LV.seq)return;
-  const human=!!g.elo,mm=human&&PC.eng!='sf',legal=new Chess(fen).moves().length,n=human?Math.min(mm?10:8,legal):3;
+  const human=!!g.elo,mm=human&&PC.eng!='sf',legal=new Chess(fen).moves().length,
+    few=fen.split(' ')[0].replace(/[^a-zA-Z]/g,'').length<=8,n=human?Math.min(few?(mm?5:4):(mm?10:8),legal):3; // мало фигур — меньше линий, зато глубже
   await lvOpts(n,0);if(id!==LV.seq)return; // всегда полная сила: слабый уровень имитируем отбором ходов, а не слабым расчётом
-  const tw=fen.split(' ')[1]=='w'?1:-1,lines=[],need=Math.min(n,legal),ms=human?(MOB?1100:1500):5000;let early=false;
+  const tw=fen.split(' ')[1]=='w'?1:-1,lines=[],need=Math.min(n,legal),ms=human?(MOB?1100:1500):5000;let early=false,depth=0;
+  lvPhase('⚙ Считаю варианты…');
+  const mark=()=>{const s=lines.filter(Boolean).map(x=>clc(tw*x.sc)).sort((a,b)=>b-a),pr=[g.R[g.i-1],g.R[g.i-2]].find(x=>x&&x.l&&x.l.length);
+    g.crit=s.length>1&&(s[0]-s[1]>=180||(!!pr&&clc(tw*pr.sc)-s[0]>=120))?fen:''}; // критический момент для timer.js
   const to=setTimeout(()=>{if(id===LV.seq&&LV.busy&&LV.w){LV.w.postMessage('stop');setTimeout(()=>{if(id===LV.seq&&LV.busy)lvDead()},3000)}},ms+5000);
   lvSearch(fen,'go movetime '+ms,l=>{
     if(id!==LV.seq||!l.startsWith('info')||!/ score /.test(l)||/bound/.test(l)||!/ pv /.test(l))return;
     const mp=+(l.match(/multipv (\d+)/)||[0,1])[1],m=l.match(/score (cp|mate) (-?\d+)/),d=+(l.match(/ depth (\d+)/)||[0,0])[1];
     if(!m||mp>n)return;lines[mp-1]={sc:tw*(m[1]=='cp'?+m[2]:Math.sign(+m[2])*(30000-2*Math.abs(+m[2]))),pv:l.match(/ pv (.+)$/)[1].trim().split(/\s+/),d};
-    if(!human&&!early&&d>=14&&mp==need){early=true;lvShow(id,fen,lines,0)}}).then(best=>{clearTimeout(to);
+    if(!early&&d>depth){depth=d;lvPhase('⚙ Считаю варианты (глубина '+d+')…')}
+    if(!human&&!early&&d>=14&&mp==need){early=true;mark();lvShow(id,fen,lines,0)}}).then(best=>{clearTimeout(to);
     const L=lines.filter(Boolean);if(!L.length)return;
+    if(id===LV.seq)mark();
     if(human){L.sort((a,b)=>tw*(b.sc-a.sc));if(mm)return maHint(id,fen,L,tw,g).catch(()=>lvShow(id,fen,L.slice(0,3),g.elo,L[0].sc));lvShow(id,fen,humanPick(fen,L,tw,g.elo),g.elo,L[0].sc)}
     else lvShow(id,fen,lines,0)}).then(()=>{if(id===LV.seq)setTimeout(lvKick,0)});
 }
@@ -990,7 +1016,7 @@ function lvShow(id,fen,lines,elo,tsc){
   if(id!==LV.seq||!G||!G.play||G.fen[G.i]!==fen)return;
   const l=lines.filter(Boolean);if(!l.length)return;
   l.forEach((x,k)=>{try{x.dl=Math.round(thinkSec(G.i,fen,x,k,l,G.elo)*1000)}catch(e){x.dl=3000}});
-  G.R[G.i]={sc:tsc!=null?tsc:l[0].sc,l};G.hn=-1;$('st').textContent='Подсказки: '+(LV.sp?LV.sp.name:'Stockfish')+' · '+(PC.eng!='sf'&&elo?(PC.eng=='hyb'?'Maia+SF ':'Maia ')+elo:(elo?'уровень ≈'+elo:'полная сила'))+' · глубина '+l[0].d;pdraw(false);
+  G.R[G.i]={sc:tsc!=null?tsc:l[0].sc,l};G.hn=-1;G.phase='';$('st').textContent='Подсказки: '+(LV.sp?LV.sp.name:'Stockfish')+' · '+(PC.eng!='sf'&&elo?(PC.eng=='hyb'?'Maia+SF ':'Maia ')+elo:(elo?'уровень ≈'+elo:'полная сила'))+' · глубина '+l[0].d;pdraw(false);
 }
 async function engTurn(){ // ход соперника: сначала линия дебюта, потом движок с ограничением силы
   const g=G,i=g.i,fen=g.fen[i],key=i+fen;if(g.think===key)return;g.think=key;
@@ -1023,7 +1049,7 @@ function lvSync(){if(!G||!G.play)return;
 const MA={net:null,lvl:0,p:null,pl:0};
 function maEnsure(){const L=PC.ml;if(MA.net&&MA.lvl==L)return Promise.resolve(MA.net);if(MA.p&&MA.pl==L)return MA.p;MA.pl=L;
   MA.p=(async()=>{try{if(typeof Maia=='undefined')throw new Error('нет файла maia.js');$('st').textContent='Загрузка Maia '+L+'…';
-    const n=await Maia.load(L,{base:'maia/'});MA.net=n;MA.lvl=L;if(G&&G.play)$('st').textContent='';return n}
+    const n=await Maia.load(L,{base:'maia/'});MA.net=n;MA.lvl=L;if(G&&G.play)$('st').textContent=G.phase||'';return n}
     catch(e){MA.p=null;$('st').textContent='Maia не загрузилась: '+(e&&e.message||e);return null}})();return MA.p}
 const maLegal=fen=>new Chess(fen).moves({verbose:true}).map(m=>m.from+m.to+(m.promotion||''));
 const scOf=(m,tw)=>tw*(m[1]=='cp'?+m[2]:Math.sign(+m[2])*(30000-2*Math.abs(+m[2])));
@@ -1065,24 +1091,43 @@ function ideaSet(g,i){ // идеи выбранного дебюта — тол�
   const t=opTrack(o,g.mv.slice(0,i).map(m=>m.san.replace(/[+#]/g,'')));
   return t.dev>=0&&t.dev<8?null:new Set(o.ix);
 }
-function errThr(g,i,L,tw,endg){ // порог ошибки для «Maia + SF»: в спокойной позиции строже заданного, под давлением на 30–50 сп шире
+function errThr(g,i,L,tw,endg,fen,elo){ // порог ошибки для «Maia + SF»: в спокойной позиции строже заданного, под давлением на 30–50 сп шире
   let thr=Math.max(40,Math.round(PC.mh*.8*(endg?.85:1))); // эндшпиль (≤10 фигур) — ещё строже
   const gap=L[1]?clc(tw*(L[0].sc-L[1].sc)):500, // разрыв 1-го и 2-го хода: единственный хороший ход
     pr=[g.R[i-1],g.R[i-2]].find(x=>x&&x.l&&x.l.length),drop=pr?clc(tw*(pr.sc-L[0].sc)):0, // просадка оценки после хода соперника
     left=g.ck&&g.ck[g.me]!=null?g.ck[g.me]/1000:1e9, // цейтнот
     p=Math.max(Math.min(1,Math.max(0,(gap-80)/220)),Math.min(1,Math.max(0,(drop-60)/160)),left<30?Math.min(1,(30-left)/5):0);
   if(p>=.3)thr+=30+Math.round(20*Math.min(1,(p-.3)/.7));
-  return thr;
+  let d0=0;try{d0=hardSec(i,fen,L[0],0,L,elo)}catch(e){}
+  if(d0>12)thr+=Math.min(35,15+Math.round(d0-12)); // лучший ход трудно найти — человеку простительнее
+  return Math.round(thr*(g.moodThr||1));
+}
+/* человеческий промах: очень «интуитивный» ход Maia чуть хуже порога. Не в пресете «Мастер», не под мат и не фигура в 1 ход */
+function mayMiss(g,fen,x,thr,tw){
+  if(PC.eng!='hyb'||PC.mh<60)return false;
+  const left=g.ck&&g.ck[g.me]!=null?g.ck[g.me]/1000:1e9;
+  if(PC.mh<75&&left>=20)return false;
+  if(!(x.mp>=.45&&x.loss>thr&&x.loss<=220&&tw*x.sc>-20000))return false;
+  if(isSac(fen,x.pv[0],2))return false;
+  const p=Math.min(.5,(PC.mh>=130?.35:PC.mh>=90?.2:.1)*(left<20?1.6:1));
+  return jit(fen+g.seed+'miss')<p;
 }
 async function maHint(id,fen,L,tw,g){ // подсказки: ходы, которые выбрал бы человек этого уровня (вероятность показана рядом)
+  lvPhase('🧠 Выбираю ход (Maia)…');
   const net=await maEnsure();if(id!==LV.seq||G!==g)return;
   if(!net){lvShow(id,fen,humanPick(fen,L,tw,g.elo),g.elo,L[0].sc);return}
   const i=g.i,r=Maia.predict(net,g.fen.slice(0,i+1),maLegal(fen)),pm=new Map(r.moves.map(m=>[m.uci,m.p])),
     pieces=fen.split(' ')[0].replace(/[^a-zA-Z]/g,'').length,endg=pieces<=10,elo=g.elo||PC.ml||1600;
   L.forEach(x=>{x.loss=Math.min(1000,tw*(L[0].sc-x.sc));x.mp=pm.get(x.pv[0])||0});
-  const thr=PC.eng=='hyb'?errThr(g,i,L,tw,endg):1e9,ps=planSync(g,i);
+  const thr=PC.eng=='hyb'?errThr(g,i,L,tw,endg,fen,elo):1e9,ps=planSync(g,i);
   let pool=L.filter(x=>x.loss<=thr);if(!pool.length)pool=[L[0]];
-  const have=new Set(L.map(x=>x.pv[0]));
+  const have=new Set(L.map(x=>x.pv[0])),m1=r.moves[0],m2=r.moves[1];
+  const doubt=!!m2&&(m1.p<.35||m1.p-m2.p<.1); // человеческая развилка — признак для таймера
+  if(PC.eng=='hyb'&&PC.mh>=60&&m1&&m1.p>=.45){ // главный интуитивный ход Maia: не промах ли это?
+    let x=L.find(y=>y.pv[0]===m1.uci);
+    if(!x){const e=await sfMoveEval(fen,m1.uci,tw,id);if(id!==LV.seq||G!==g)return;
+      if(e){e.mp=m1.p;e.loss=Math.min(1000,tw*(L[0].sc-e.sc));have.add(m1.uci);x=e}}
+    if(x&&!pool.includes(x)&&(x.loss<=thr||mayMiss(g,fen,x,thr,tw)))pool.push(x)}
   if(ps&&!have.has(ps.u)&&maLegal(fen).includes(ps.u)){have.add(ps.u); // следующий ход плана не попал в лучшие линии — оценим его отдельно
     const e=await sfMoveEval(fen,ps.u,tw,id);if(id!==LV.seq||G!==g)return;
     if(e){e.mp=pm.get(ps.u)||0;e.loss=Math.min(1000,tw*(L[0].sc-e.sc));if(e.loss<=Math.min(110,thr))pool.push(e)}}
@@ -1098,10 +1143,18 @@ async function maHint(id,fen,L,tw,g){ // подсказки: ходы, кото�
       if(prev&&prev.to===u.slice(0,2)&&prev.from===u.slice(2,4)&&!mv.captured&&!/[+#]/.test(mv.san)){w*=.15;x.stall=true} // топтание: фигура просто идёт назад
       if(win&&hc.h&&hc.c.in_threefold_repetition()){w*=.02;x.rep=true} // при перевесе не уходим в ничью повторением
       if(ide&&x.loss<=80&&ide.has((mv.piece=='p'?'P':mv.piece.toUpperCase())+mv.to)){w*=1.25;x.idea=true} // идея дебюта
+      if(tw*L[0].sc>=200&&x.loss<=40&&mv.captured&&mv.captured!='p'&&V[mv.captured]>=V[mv.piece]){w*=1.2;x.simp=true} // с перевесом упрощаем
+      if(i<24&&i>0&&!g.bk[i-1]&&x.loss<=50&&(/[kq]/.test(mv.flags)||('nbrq'.includes(mv.piece)&&mv.from[1]==(mv.color=='w'?'1':'8'))))w*=1.15; // развитие и рокировка после книги
       hc.c.undo()}
     if(ps&&u===ps.u&&x.loss<=110){const k=kb*(ps.fl?1:.5);w=w*(1+k)+.06*k;x.fromPlan=true} // продолжение плана
-    x.w=w}
+    x.w=w;x.doubt=doubt}
   pool.sort((a,b)=>b.w-a.w);
+  { // близкие по силе и весу кандидаты: мягкий выбор, стабильный внутри партии и разный между партиями
+    const low=Math.min(...pool.map(x=>x.loss)),c=pool.slice(0,3).filter(x=>x.loss-low<=25&&x.w>0&&x.w>=pool[0].w*.45);
+    if(c.length>1&&c[0]===pool[0]){
+      const T=Math.max(.05,PC.mt/100),q=c.map(x=>Math.pow(x.w/c[0].w,1/T));
+      let t=jit(fen+g.seed)*q.reduce((a,b)=>a+b,0),n=0;while(n<c.length-1&&(t-=q[n])>0)n++;
+      pool.splice(pool.indexOf(c[n]),1);pool.unshift(c[n])}}
   const top=pool.slice(0,3),best=L.find(x=>!x.rep)||L[0];best.best=true;if(!top.includes(best))top[Math.min(2,top.length)]=best;
   if(!(ps&&top[0].pv[0]===ps.u))planSave(g,i,top[0].pv); // вышли из плана — строим новый по линии Stockfish
   const P=g.pl,k=P?(i-P.s)/2:0;
@@ -1122,10 +1175,18 @@ async function maiaMove(fen,g,i,ok){ // ход соперника
   if(pieces<=6)return L[0].pv[0]; // в эндшпиле Maia слабее — играет Stockfish
   const pm=new Map(r.moves.map(m=>[m.uci,m.p])),pool=L.filter(x=>tw*(L[0].sc-x.sc)<=PC.mh).map(x=>({uci:x.pv[0],p:pm.get(x.pv[0])||0})).sort((a,b)=>b.p-a.p);
   return pool.some(x=>x.p>0)?Maia.pick(pool,{temp:T}):L[0].pv[0]}
+const PRE=[
+  {n:'Любитель (1400–1600)',eng:'hyb',ml:1500,mt:110,mh:140,d:'Живая интуитивная игра: допускает человеческие неточности и иногда упускает сложную тактику'},
+  {n:'Клубный игрок (1700–1850)',eng:'hyb',ml:1800,mt:85,mh:95,d:'Сбалансированный стиль, крепкие планы и редкие промахи только в острых позициях'},
+  {n:'Крепкий КМС (~1950–2050)',eng:'hyb',ml:1900,mt:65,mh:75,d:'Плотная позиционная игра, последовательные планы на 3–5 ходов и надёжная защита без грубых зевков'},
+  {n:'Мастер (2150–2250+)',eng:'hyb',ml:1900,mt:45,mh:35,d:'Жёсткий тактический фильтр и высокий расчёт с человеческим выбором ходов и дебютов'},
+  {n:'Чистая Maia (интуиция)',eng:'maia',ml:1800,mt:100,mh:150,d:'100% нейросеть без страховки Stockfish: максимально живые реакции, но возможны рискованные решения'}];
+const preOn=p=>['eng','ml','mt','mh'].every(k=>PC[k]==p[k]);
 function renderMaia(){
   const e=PC.eng||'sf',mm=e!='sf';
   document.querySelectorAll('#s-eng .chip').forEach(b=>b.classList.toggle('on',b.dataset.v==e));
-  $('s-strbox').hidden=mm;$('s-mset').hidden=!mm;$('s-mh').hidden=e!='hyb';$('s-mt').hidden=!(mm&&PC.mode=='eng');
+  $('s-strbox').hidden=mm;$('s-mset').hidden=!mm;$('s-mh').hidden=e!='hyb';$('s-mt').hidden=!mm;
+  $('s-pre').innerHTML=PRE.map((p,k)=>`<button type="button" class="sg${preOn(p)?' on':''}" data-k="${k}"><b>${p.n}</b><small>${p.d}</small></button>`).join('');
   $('mrng').value=PC.ml;$('mlvv').textContent='Maia '+PC.ml;$('mtmp').value=PC.mt;$('mtv').textContent=(PC.mt/100).toFixed(2).replace(/0$/,'');
   $('mthr').value=PC.mh;$('mhv').textContent=PC.mh+' сп';$('mlv').textContent=e=='sf'?'Stockfish':(e=='maia'?'Maia '+PC.ml:'Maia '+PC.ml+' + Stockfish');
   $('mnote').textContent=e=='sf'?'Обычный Stockfish с выбранной силой. Выберите Maia, чтобы подсказки и соперник играли как живой человек.':
@@ -1133,15 +1194,17 @@ function renderMaia(){
     'Maia предлагает ходы как человек, Stockfish отсекает те, что хуже лучшего больше чем на порог. Порог 150+ сп ≈ уровень самой Maia, 50–80 ≈ 2000–2200, 20 почти чистый Stockfish с человеческим выбором. Точный рейтинг не гарантирован: откалибруйте матчем.'}
 $('s-eng').innerHTML=[['sf','Stockfish'],['maia','Maia'],['hyb','Maia + SF']].map(([v,t])=>`<button class="chip" data-v="${v}">${t}</button>`).join('');
 $('s-eng').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.eng=b.dataset.v;savePC();renderSetup();if(PC.eng!='sf')maEnsure()}};
+$('s-pre').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const {eng,ml,mt,mh}=PRE[+b.dataset.k];Object.assign(PC,{eng,ml,mt,mh});savePC();renderSetup();maEnsure()};
 $('mrng').oninput=()=>{PC.ml=+$('mrng').value;savePC();renderSetup()};$('mrng').onchange=()=>{if(PC.eng!='sf')maEnsure()};
 $('mtmp').oninput=()=>{PC.mt=+$('mtmp').value;savePC();renderSetup()};
 $('mthr').oninput=()=>{PC.mh=+$('mthr').value;savePC();renderSetup()};
 
 function startPlay(){
-  savePC();JOB++;stopPlay();if(W){W.terminate();W=null}unlock();lvStop();if(LV.w)LV.w.postMessage('ucinewgame');
+  savePC();JOB++;stopPlay();if(W){W.terminate();W=null}unlock();lock();lvStop();if(LV.w)LV.w.postMessage('ucinewgame');
   els.forEach(o=>o.el.remove());els=[];msg('');hint=true;$('bh').classList.add('on');
   const eng=PC.mode=='eng',me=PC.side=='r'?(Math.random()<.5?'w':'b'):PC.side,mm=PC.eng!='sf',elo=mm?PC.ml:(PC.elo>=3190?0:PC.elo),nm=mm?'Maia · '+PC.ml+(PC.eng=='hyb'?' + Stockfish':''):(elo?'Stockfish · '+elo:'Stockfish · максимум');
-  G={play:true,mode:PC.mode,me,elo,mv:[],fen:[new Chess().fen()],i:0,fl:me=='b',hd:{White:eng?(me=='w'?'Вы':nm):'Белые',Black:eng?(me=='b'?'Вы':nm):'Чёрные'},R:[],A:[],bk:[],opn:[],acc:null,done:true,clk:null,resign:null,think:null,eerr:0,F:[],pend:[],hk:'',hT0:0,hn:-1};
+  G={play:true,mode:PC.mode,me,elo,mv:[],fen:[new Chess().fen()],i:0,fl:me=='b',hd:{White:eng?(me=='w'?'Вы':nm):'Белые',Black:eng?(me=='b'?'Вы':nm):'Чёрные'},R:[],A:[],bk:[],opn:[],acc:null,done:true,clk:null,resign:null,think:null,eerr:0,F:[],pend:[],hk:'',hT0:0,hn:-1,phase:'',
+    seed:Math.random().toString(36).slice(2,8),moodThr:.85+Math.random()*.33,moodSpd:.85+Math.random()*.3}; // «форма дня»: одна на всю партию
   PS={sel:null,legal:[],promo:null};$('pr').hidden=true;$('st').textContent='';
   $('home').hidden=true;$('rev').hidden=false;setMode(true);$('ps').hidden=$('prm').hidden=!eng;
   buildSq();moves();pdraw(false);lvSync();
@@ -1339,7 +1402,7 @@ function playPgn(){
   c.header(...h);return c.pgn();
 }
 /* кнопки партии */
-function toSetup(){JOB++;lvKill();setMode(false);hint=false;$('bh').classList.remove('on');G=null;$('rev').hidden=true;$('home').hidden=false;setMTab('play');window.scrollTo(0,0)}
+function toSetup(){JOB++;unlock();lvKill();setMode(false);hint=false;$('bh').classList.remove('on');G=null;$('rev').hidden=true;$('home').hidden=false;setMTab('play');window.scrollTo(0,0)}
 $('pn').onclick=()=>{if(G&&G.play&&G.mv.length>3&&!gOver()&&!confirm('Выйти в настройки? Текущая партия будет потеряна.'))return;toSetup()};
 $('prm').onclick=()=>{if(!G||G.mode!='eng')return;if(G.mv.length>3&&!gOver()&&!confirm('Начать реванш? Текущая партия будет потеряна.'))return;PC.side=G.me=='w'?'b':'w';savePC();startPlay()};
 $('ps').onclick=()=>{if(!G||!G.play||G.mode!='eng'||gOver())return;if(!confirm('Сдаться?'))return;lvStop();G.resign=G.me=='w'?'0-1':'1-0';pdraw(false)};
