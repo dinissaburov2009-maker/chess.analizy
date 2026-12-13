@@ -65,5 +65,11 @@ setInterval(() => { for (const c of clients) { try { c.write('event: ping\ndata:
 server.listen(PORT, '0.0.0.0', () => {
   console.log('====================================');
   console.log('✓ Сервер запущен и слушает порт ' + PORT);
+  try { // покажем IP телефона в Wi-Fi (на некоторых Android Node не может его получить — тогда см. ifconfig)
+    const ips = [];
+    for (const list of Object.values(require('os').networkInterfaces()))
+      for (const i of list || []) if (i.family === 'IPv4' && !i.internal) ips.push(i.address);
+    if (ips.length) console.log('Адрес для планшета: ' + ips.map(x => x + ':' + PORT).join('  или  '));
+  } catch (e) { console.log('IP не определился автоматически: выполни ifconfig wlan0'); }
   console.log('====================================');
 });
