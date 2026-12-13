@@ -4,6 +4,7 @@ if(typeof window==='undefined'){
   self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
   self.addEventListener('fetch',e=>{
     const r=e.request;if(r.cache==='only-if-cached'&&r.mode!=='same-origin')return;
+    if(/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/.test(r.url))return; // связь с Termux идёт напрямую, мимо воркера (иначе поток SSE рвётся и дублируется)
     const heavy=r.method==='GET'&&/\/(pieces|maia|sf)\/|chess\.min\.js$/.test(r.url);
     const get=heavy?caches.open('static1').then(c=>c.match(r).then(hit=>hit||fetch(r).then(x=>{if(x.status===200)c.put(r,x.clone());return x}))):fetch(r);
     e.respondWith(get.then(res=>{
