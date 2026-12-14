@@ -56,6 +56,7 @@ async function evalPos(fen){
   const c=new Chess(fen),tw=c.turn()=='w'?1:-1;
   if(c.in_checkmate())return{sc:-tw*1000};
   if(c.game_over())return{sc:0};
+  if(!await lvEnsure())throw new Error('Stockfish не загрузился');
   await lvIdle();await lvOpts(2,0);let sc=0,sc2=null;
   const u=await lvSearch(fen,'go movetime 150',l=>{const m=l.match(/ score (cp|mate) (-?\d+)/);if(m&&!/bound/.test(l)){if(/multipv 2 /.test(l))sc2=scOf(m,tw);else sc=scOf(m,tw)}});
   return{sc:Math.max(-1000,Math.min(1000,sc)),u:normU(u,fen),sc2};
@@ -171,7 +172,7 @@ async function run(player,list){ // list: [[соперник, партий]]
         k++;
         await lvIdleSafe();if(LV.w)LV.w.postMessage('ucinewgame');
         const aWhite=j%2==0,G0=[blank(),blank()];let prev=null,chips='';
-        $('at-live').hidden=false;$('at-list').innerHTML='';$('at-mv').textContent='Партия начинается';
+        $('at-live').hidden=false;$('at-live').scrollIntoView();$('at-list').innerHTML='';$('at-mv').textContent='Партия начинается';
         const hook=async(g,clk,u,san)=>{
           const fen=g.fen[g.i],me=aWhite?'w':'b',op=aWhite?'b':'w';
           draw(fen,u,!aWhite);
@@ -185,8 +186,8 @@ async function run(player,list){ // list: [[соперник, партий]]
             chips+=`<span style="border-color:${q[1]}">${num}${san}</span>`;$('at-list').innerHTML=chips;$('at-list').scrollLeft=1e6}
           prev=next;
           $('at-bar').style.height=(aWhite?win(next.sc):100-win(next.sc))+'%';
-          $('at-top').innerHTML=`<span>${b.n}<small>точность ${avg(G0[1])} · зевки ${G0[1].bl}</small></span><b>${clock(clk[op])}</b>`;
-          $('at-bot').innerHTML=`<span>${a.n}<small>точность ${avg(G0[0])} · зевки ${G0[0].bl}</small></span><b>${clock(clk[me])}</b>`;
+          $('at-top').innerHTML=`<span>${aWhite?'⚫':'⚪'} ${b.n}<small>точность ${avg(G0[1])} · зевки ${G0[1].bl}</small></span><b>${clock(clk[op])}</b>`;
+          $('at-bot').innerHTML=`<span>${aWhite?'⚪':'⚫'} ${a.n}<small>точность ${avg(G0[0])} · зевки ${G0[0].bl}</small></span><b>${clock(clk[me])}</b>`;
           await delay(600);
         };
         const gm=await game(a,b,aWhite,OP[(j>>1)%OP.length],mv=>st.textContent=`Партия ${k} из ${total} · ${b.n} · ход ${mv}`,hook);
@@ -214,8 +215,8 @@ css.textContent=`#at{position:fixed;inset:0;z-index:999;background:var(--bg);col
 #at[hidden]{display:none}#at>div{max-width:520px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 #at button,#at select,#at input{font:inherit;color:var(--t);background:var(--p2);border:1px solid var(--line);border-radius:10px;padding:11px;width:100%;box-sizing:border-box}
 #at h3,#at h4{margin:4px 0}#at label{display:grid;gap:4px;color:var(--m)}#at pre{font-size:13px;overflow-x:auto;white-space:pre-wrap;background:var(--p);padding:10px;border-radius:10px;margin:0}
-#at-live{display:grid;gap:6px;min-width:0}#at-live[hidden]{display:none}#at .pl{display:flex;justify-content:space-between;align-items:center;gap:8px}#at .pl b{font-size:20px;font-variant-numeric:tabular-nums}#at small{display:block;color:var(--m)}
-#at .row{display:flex;gap:6px}#at .ev{width:10px;background:#403d39;display:flex;align-items:flex-end;border-radius:4px;overflow:hidden}#at u{display:block;width:100%;background:#eee;transition:height .3s}
+#at-live{display:grid;gap:6px;min-width:0}#at-live[hidden]{display:none}#at-live.full{position:fixed;inset:0;z-index:1000;background:var(--bg);align-content:center;grid-template-columns:minmax(0,1fr);width:100%;max-width:min(100%,calc(100dvh - 280px));margin:auto;padding:8px;box-sizing:border-box;box-shadow:0 0 0 100vmax var(--bg);overflow:auto}#at .at-pl{display:flex;justify-content:space-between;align-items:center;gap:8px}#at .at-pl b{font-size:20px;font-variant-numeric:tabular-nums}#at small{display:block;color:var(--m)}
+#at .at-row{display:flex;gap:6px}#at .at-ev{flex:0 0 10px;background:#403d39;display:flex;align-items:flex-end;border-radius:4px;overflow:hidden}#at u{display:block;width:100%;background:#eee;transition:height .3s}
 #at-bd{flex:1;display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1}#at-bd i{background:var(--l);aspect-ratio:1;min-width:0}#at-bd i.d{background:var(--d)}#at-bd i.m{box-shadow:inset 0 0 0 100px rgba(255,230,50,.45)}#at-bd img{width:100%;height:100%;display:block}
 #at-mv{min-height:44px;font-size:18px}#at-mv small{font-size:13px}#at-list{display:flex;gap:4px;overflow-x:auto}#at-list span{white-space:nowrap;border-bottom:3px solid;padding:3px 6px;background:var(--p);font-size:13px}
 #at .go{background:var(--g);border:0;font-weight:700}`;
@@ -235,7 +236,7 @@ box.innerHTML=`<div><button id="at-x">Закрыть</button><h3>Автотес�
 <label>Кого тестируем<select id="at-a">${opts}${sfo}</select></label>
 <label style="display:flex;gap:10px;align-items:center"><input id="at-fast" type="checkbox" style="width:auto">Быстрый режим</label>
 <label>Режим (контроль времени)<select id="at-tc">${Object.entries(TCS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select></label>
-<div id="at-live" hidden><div class="pl" id="at-top"></div><div class="row"><div class="ev"><u id="at-bar"></u></div><div id="at-bd"></div></div><div class="pl" id="at-bot"></div><div id="at-mv"></div><div id="at-list"></div></div>
+<div id="at-live" hidden><div class="at-pl" id="at-top"></div><div class="at-row"><div class="at-ev"><u id="at-bar"></u></div><div id="at-bd"></div></div><div class="at-pl" id="at-bot"></div><div id="at-mv"></div><div id="at-list"></div><button id="at-full">⛶ На весь экран</button></div>
 <div>Оба бота ходят по подсказкам, каждый со своими настройками.</div>
 <h4>Обычные тесты</h4>${QUICK.map((q,i)=>`<button data-q="${i}">${q[0]}</button>`).join('')}
 <h4>Свой тест</h4>
@@ -254,6 +255,8 @@ box.onclick=e=>{const b=e.target.closest('button');if(!b)return;
   else if(b.id=='at-run')run($('at-a').value,[[$('at-b').value,Math.max(1,Math.min(200,+$('at-n').value||10))]]);
   else if(b.id=='at-stop'){stop=true;$('at-st').textContent='Останавливаю…'}
   else if(b.id=='at-x'){if(busy)stop=true;box.hidden=true;if(!busy)lvSync()}
+  else if(b.id=='at-full'){const on=$('at-live').classList.toggle('full');b.textContent=on?'Свернуть':'⛶ На весь экран';
+    try{on?box.requestFullscreen().catch(()=>{}):document.fullscreenElement&&document.exitFullscreen()}catch(e){}}
   else if(b.id=='at-pgn')navigator.clipboard.writeText(pgns.join('\n\n')).then(()=>b.textContent='Скопировано');
   else if(b.id=='at-copy')navigator.clipboard.writeText($('at-out').textContent).then(()=>b.textContent='Скопировано')};
 
