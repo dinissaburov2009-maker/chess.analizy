@@ -971,13 +971,15 @@ async function lvGo(fen){ // подсказки только за ваш цве�
   await lvIdle();if(id!==LV.seq)return;
   const human=!!g.elo,mm=human&&PC.eng!='sf',legal=new Chess(fen).moves().length,
     few=fen.split(' ')[0].replace(/[^a-zA-Z]/g,'').length<=8,n=human?Math.min(few?(mm?5:4):(mm?10:8),legal):3; // мало фигур — меньше линий, зато глубже
-  await lvOpts(n,0);if(id!==LV.seq)return; // всегда полная сила: слабый уровень имитируем отбором ходов, а не слабым расчётом
-  const tw=fen.split(' ')[1]=='w'?1:-1,lines=[],need=Math.min(n,legal),ms=human?(MOB?1100:1500):5000;let early=false,depth=0;
-  lvPhase('⚙ Считаю варианты…');
+  const need=Math.min(n,legal),pc=pndGet(fen,need); // pc — расчёт, заготовленный, пока соперник думал (см. lvPonder)
+  if(!pc){await lvOpts(n,0);if(id!==LV.seq)return;} // всегда полная сила: слабый уровень имитируем отбором ходов, а не слабым расчётом
+  const tw=fen.split(' ')[1]=='w'?1:-1,lines=[],ms=human?(MOB?1100:1500):5000;let early=false,depth=0;
+  lvPhase(pc?'⚡ Беру заготовленный расчёт…':'⚙ Считаю варианты…');
   const mark=()=>{const s=lines.filter(Boolean).map(x=>clc(tw*x.sc)).sort((a,b)=>b-a),pr=[g.R[g.i-1],g.R[g.i-2]].find(x=>x&&x.l&&x.l.length);
     g.crit=s.length>1&&(s[0]-s[1]>=180||(!!pr&&clc(tw*pr.sc)-s[0]>=120))?fen:''}; // критический момент для timer.js
   const to=setTimeout(()=>{if(id===LV.seq&&LV.busy&&LV.w){LV.w.postMessage('stop');setTimeout(()=>{if(id===LV.seq&&LV.busy)lvDead()},3000)}},ms+5000);
-  lvSearch(fen,'go movetime '+ms,l=>{
+  const srch=pc?()=>{pndFeed(pc,lines,n);return Promise.resolve('')}:lvSearch;
+  srch(fen,'go movetime '+ms,l=>{
     if(id!==LV.seq||!l.startsWith('info')||!/ score /.test(l)||/bound/.test(l)||!/ pv /.test(l))return;
     const mp=+(l.match(/multipv (\d+)/)||[0,1])[1],m=l.match(/score (cp|mate) (-?\d+)/),d=+(l.match(/ depth (\d+)/)||[0,0])[1];
     if(!m||mp>n)return;lines[mp-1]={sc:tw*(m[1]=='cp'?+m[2]:Math.sign(+m[2])*(30000-2*Math.abs(+m[2]))),pv:l.match(/ pv (.+)$/)[1].trim().split(/\s+/),d};
@@ -1041,7 +1043,7 @@ async function engTurn(){ // ход соперника: сначала лини�
 function lvSync(){if(!G||!G.play)return;
   const live=G.i===G.mv.length,ch=new Chess(G.fen[G.i]);
   if(G.mode=='eng'&&live&&!G.resign&&!ch.game_over()&&ch.turn()!=G.me)return engTurn();
-  if(hint&&sideOk()&&!G.resign)lvGo(G.fen[G.i]);else{lvStop();lvKick()}}
+  if(hint&&sideOk()&&!G.resign)lvGo(G.fen[G.i]);else{lvStop();if(!lvPonder())lvKick()}}
 
 /* ===== Maia: человечный движок (maia.js + maia/maia-1100…1900.pb.gz) =====
    «Maia» — ход выбирает нейросеть как человек выбранного уровня; «Maia + Stockfish» — Stockfish отсекает ходы хуже лучшего
@@ -1200,7 +1202,7 @@ $('mtmp').oninput=()=>{PC.mt=+$('mtmp').value;savePC();renderSetup()};
 $('mthr').oninput=()=>{PC.mh=+$('mthr').value;savePC();renderSetup()};
 
 function startPlay(){
-  savePC();JOB++;stopPlay();if(W){W.terminate();W=null}unlock();lock();lvStop();if(LV.w)LV.w.postMessage('ucinewgame');
+  savePC();PND.clear();JOB++;stopPlay();if(W){W.terminate();W=null}unlock();lock();lvStop();if(LV.w)LV.w.postMessage('ucinewgame');
   els.forEach(o=>o.el.remove());els=[];msg('');hint=true;$('bh').classList.add('on');
   const eng=PC.mode=='eng',me=PC.side=='r'?(Math.random()<.5?'w':'b'):PC.side,mm=PC.eng!='sf',elo=mm?PC.ml:(PC.elo>=3190?0:PC.elo),nm=mm?'Maia · '+PC.ml+(PC.eng=='hyb'?' + Stockfish':''):(elo?'Stockfish · '+elo:'Stockfish · максимум');
   G={play:true,mode:PC.mode,me,elo,mv:[],fen:[new Chess().fen()],i:0,fl:me=='b',hd:{White:eng?(me=='w'?'Вы':nm):'Белые',Black:eng?(me=='b'?'Вы':nm):'Чёрные'},R:[],A:[],bk:[],opn:[],acc:null,done:true,clk:null,resign:null,think:null,eerr:0,F:[],pend:[],hk:'',hT0:0,hn:-1,phase:'',
@@ -1309,6 +1311,53 @@ async function lvGrade(){
   }
 }
 function lvKick(){if(G&&G.play&&PC.live!==false&&G.pend&&G.pend.length)lvGrade()}
+
+/* ===== Предугадывание: пока думает соперник, заранее считаем наш ответ на его вероятные ходы =====
+   Кандидаты — самые частые ответы по Maia (или топ Stockfish). Для каждого считаем те же линии, что lvGo, и кладём в PND.
+   Когда соперник реально ходит и позиция совпала, lvGo берёт готовые линии и сразу показывает ход (таймер идёт как обычно). */
+const PND=new Map();
+function pndPut(f,e){PND.delete(f);PND.set(f,e);while(PND.size>16)PND.delete(PND.keys().next().value)}
+function pndGet(fen,need){const e=PND.get(fen);if(!e)return null;const k=e.lines.filter(Boolean).length;return k>0&&k>=need&&(e.full||e.d>=14)?e:null}
+function pndFeed(e,lines,n){e.lines.forEach((x,k)=>{if(x&&k<n)lines[k]={sc:x.sc,pv:x.pv.slice(),d:x.d}})}
+function pndCount(f,g){ // сколько линий lvGo попросит в этой позиции (те же правила)
+  const human=!!g.elo,mm=human&&PC.eng!='sf',legal=new Chess(f).moves().length,few=f.split(' ')[0].replace(/[^a-zA-Z]/g,'').length<=8;
+  return human?Math.min(few?(mm?5:4):(mm?10:8),legal):3}
+function lvPonder(){ // true — запущено (по окончании само вызовет lvKick)
+  const g=G;if(!g||!g.play||!hint||PC.ponder===false||g.resign||g.mode=='eng'||g.i!==g.mv.length)return false;
+  const ch=new Chess(g.fen[g.i]);if(ch.game_over()||ch.turn()===g.me)return false;
+  pndRun(g).catch(()=>{});return true}
+async function pndRun(g){
+  const i=g.i,fen=g.fen[i],id=++LV.seq,alive=()=>id===LV.seq&&G===g&&g.i===i&&g.mv.length===i;
+  if(!await lvEnsure()||!alive())return;
+  await lvIdle();if(!alive())return;
+  let cands=[];
+  if(PC.eng!='sf'){try{const net=await maEnsure();if(!alive())return;
+    if(net){const r=Maia.predict(net,g.fen.slice(0,i+1),maLegal(fen));let cum=0;
+      for(const m of r.moves){if(cands.length>=3||(cum>=.8&&cands.length)||m.p<.08)break;cands.push(m.uci);cum+=m.p}}}catch(e){}}
+  if(!cands.length){ // Maia нет или не нашла — берём лучшие ответы Stockfish
+    await lvOpts(3,0);if(!alive())return;
+    const tw0=fen.split(' ')[1]=='w'?1:-1,S=sfLines(3,tw0),to0=setTimeout(()=>{if(id===LV.seq&&LV.busy&&LV.w)LV.w.postMessage('stop')},3500);
+    await lvSearch(fen,'go movetime 450',S.info);clearTimeout(to0);if(!alive())return;
+    cands=S.lines.filter(Boolean).slice(0,2).map(x=>x.pv[0])}
+  cands=[...new Set(cands.map(u=>normU(u,fen)).filter(u=>u&&u.length>=4))];
+  let done=0;const names=[];
+  for(const u of cands){
+    if(!alive())return;
+    const c2=new Chess(fen),mv=c2.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});if(!mv||c2.game_over())continue;
+    const f2=c2.fen(),old=PND.get(f2);if(old&&old.full){done++;continue}
+    const n=pndCount(f2,g),human=!!g.elo,ms=human?(MOB?1100:1500):2500;
+    await lvOpts(n,0);if(!alive())return;
+    const tw=f2.split(' ')[1]=='w'?1:-1,e={lines:[],d:0,full:false};pndPut(f2,e);
+    lvPhase('🔮 Заранее считаю ответ на '+mv.san+'…');
+    const to=setTimeout(()=>{if(id===LV.seq&&LV.busy&&LV.w)LV.w.postMessage('stop')},ms+4000);
+    await lvSearch(f2,'go movetime '+ms,l=>{ // e заполняется по ходу: если соперник сходит раньше, возьмём то, что успело посчитаться
+      if(!l.startsWith('info')||!/ score /.test(l)||/bound/.test(l)||!/ pv /.test(l))return;
+      const mp=+(l.match(/multipv (\d+)/)||[0,1])[1],sc=l.match(/score (cp|mate) (-?\d+)/),d=+(l.match(/ depth (\d+)/)||[0,0])[1];
+      if(!sc||mp>n)return;e.lines[mp-1]={sc:scOf(sc,tw),pv:l.match(/ pv (.+)$/)[1].trim().split(/\s+/),d};if(mp==1)e.d=d});
+    clearTimeout(to);if(!alive())return;e.full=true;done++;names.push(mv.san)}
+  if(!alive())return;
+  G.phase='';$('st').textContent=done?'🔮 Ответы заготовлены: '+(names.join(', ')||'уже были'):'';
+  lvKick()}
 function bookMove(s,i){ // следующий ход линии для стороны s, пока партия идёт по линии
   const o=lineFor(s);if(!o||i>=o.l.length)return null;
   for(let k=0;k<i;k++)if(G.mv[k].san.replace(/[+#]/g,'')!=o.l[k])return null;

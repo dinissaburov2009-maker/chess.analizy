@@ -418,14 +418,26 @@ function planLine(t,mine){ // продолжение главного хода: 
   if(P&&k>=0&&k%1===0&&P.ours[k]===t.u){seq=[];for(let j=k;j<P.ours.length&&j<k+4;j++){seq.push(P.ours[j]);if(!P.opp[j])break;seq.push(P.opp[j])}}
   else if(mine&&mine.pv)seq=mine.pv.slice(0,7);
   if(!seq||seq.length<3)return null;
-  const c=new Chess(G.fen[G.i]),san=[];let u=null;
-  for(let j=0;j<seq.length;j++){const m=tryMv(c,seq[j]);if(!m)break;if(j&&j%2===0){san.push(m.san);if(!u)u=m.from+m.to+(m.promotion||'')}}
-  return u?{u,san}:null;
+  const c=new Chess(G.fen[G.i]),san=[],us=[];let u=null;
+  for(let j=0;j<seq.length;j++){const m=tryMv(c,seq[j]);if(!m)break;if(j&&j%2===0){const uu=m.from+m.to+(m.promotion||'');san.push(m.san);us.push(uu);if(!u)u=uu}}
+  return u?{u,san,us}:null;
 }
-function planArrow(u){
+function planArrow(u,op){
   const [x1,y1]=xy(u.slice(0,2)),[x2,y2]=xy(u.slice(2,4)),a=[x1*10+5,y1*10+5],b=[x2*10+5,y2*10+5],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,e=[b[0]-ux*2.6,b[1]-uy*2.6];
-  return `<g opacity=".45"><line x1="${a[0]}" y1="${a[1]}" x2="${e[0]}" y2="${e[1]}" stroke="${BLUE}" stroke-width="1.3" stroke-dasharray="2.5,2"/><polygon points="${b[0]},${b[1]} ${e[0]-uy*1.7},${e[1]+ux*1.7} ${e[0]+uy*1.7},${e[1]-ux*1.7}" fill="${BLUE}"/></g>`;
+  return `<g opacity="${op||.45}"><line x1="${a[0]}" y1="${a[1]}" x2="${e[0]}" y2="${e[1]}" stroke="${BLUE}" stroke-width="1.3" stroke-dasharray="2.5,2"/><polygon points="${b[0]},${b[1]} ${e[0]-uy*1.7},${e[1]+ux*1.7} ${e[0]+uy*1.7},${e[1]-ux*1.7}" fill="${BLUE}"/></g>`;
 }
+
+/* подпись на клетке, куда идёт ход (проценты людей, оценка, план): у края клетки, дальнего от стрелки */
+function chipSvg(u,txt,bg,fg,ln){
+  const [x1,y1]=xy(u.slice(0,2)),[x2,y2]=xy(u.slice(2,4)),sx=x2<x1?-1:1,sy=y2<y1?-1:1,w=Math.max(6.4,txt.length*1.85+2.6),h=3.8,
+    cx0=x2*10+5+sx*Math.max(0,5-w/2-.3),cx=Math.min(80-w/2,Math.max(w/2,cx0)),cy=y2*10+5+sy*(5-h/2-.2); // cx не выходит за доску
+  return `<g pointer-events="none"><rect x="${cx-w/2}" y="${cy-h/2}" width="${w}" height="${h}" rx="1.9" fill="${bg}" stroke="${ln||'none'}" stroke-width=".35"/><text x="${cx}" y="${cy+.15}" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif" font-size="2.9" font-weight="700" fill="${fg}">${esc(txt)}</text></g>`;
+}
+function thinArrow(u,col){
+  const [x1,y1]=xy(u.slice(0,2)),[x2,y2]=xy(u.slice(2,4)),a=[x1*10+5,y1*10+5],b=[x2*10+5,y2*10+5],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,e=[b[0]-ux*2.4,b[1]-uy*2.4];
+  return `<g opacity=".42"><line x1="${a[0]}" y1="${a[1]}" x2="${e[0]}" y2="${e[1]}" stroke="${col}" stroke-width="1.2" stroke-linecap="round"/><polygon points="${b[0]},${b[1]} ${e[0]-uy*1.7},${e[1]+ux*1.7} ${e[0]+uy*1.7},${e[1]-ux*1.7}" fill="${col}"/></g>`;
+}
+const chipTxt=x=>!x?'':x.mp!=null?(x.mp*100<1?'<1%':Math.round(x.mp*100)+'%'):fmt(x.sc); // % людей (Maia) или оценка (Stockfish)
 const pctBadge=x=>{if(!x||x.mp==null)return '';const v=x.mp*100;
   return `<span class="pct"><i><u style="width:${Math.min(100,Math.max(2,v))}%"></u></i>${v<1?'&lt;1':Math.round(v)}% людей</span>`};
 const pills=x=>!x?'':(x.fromPlan?'<span class="pill pp">🎯 план</span>':'')+(x.idea?'<span class="pill pi">📖 идея</span>':'')+(x.simp?'<span class="pill ps">⚖ размен</span>':'');
@@ -443,8 +455,14 @@ hintParts=function(){ // главный ход крупно, под ним 1–2
   for(const x of alts)L+=row('alt',x===sf&&two?'SF '+fmt(x.sc):fmt(x.sc),x===sf&&two?GOLD:'#bbb9b4',x.pv[0],x,'');
   const p=planLine(t,mine);
   if(p)L+=`<div class="plan">🎯 План далее: ${p.san.join(' → ')}</div>`;
-  L+=`<div class="leg"><span style="color:${BLUE}">● Главный ход</span>${p?`<span style="color:${BLUE};opacity:.7">┄ План далее</span>`:''}${two?`<span style="color:${GOLD}">● Лучший SF</span>`:''}</div>`;
-  return{ar:sq(t.u.slice(0,2))+sq(t.u.slice(2,4))+(p?planArrow(p.u):'')+(two?arrow(sf.pv[0],GOLD):'')+arrow(t.u,BLUE),L};
+  L+=`<div class="leg"><span style="color:${BLUE}">● Главный ход</span>${p?`<span style="color:${BLUE};opacity:.7">┄ План далее</span>`:''}${two?`<span style="color:${GOLD}">● Лучший SF</span>`:''}${mine&&mine.mp!=null?'<span style="color:#ffb347">% — так ходят люди</span>':''}</div>`;
+  const PCT=['#3b2606','#ffb347','#ff9f2e'],PLN=['#0d2a35','#a8dff2',BLUE];let cs='',ths='';
+  for(const x of alts)if(!(x===sf&&two))ths+=thinArrow(x.pv[0],'#bbb9b4'); // запасные ходы — тонкие стрелки
+  if(!t.book&&mine&&chipTxt(mine))cs+=chipSvg(t.u,chipTxt(mine),...PCT);
+  for(const x of alts)if(chipTxt(x))cs+=chipSvg(x.pv[0],chipTxt(x),...PCT);
+  const pus=p?p.us.slice(0,3):[];
+  pus.forEach((u,k)=>{cs+=chipSvg(u,p.san[k],...PLN)}); // план: ходы по порядку, подписаны на своих клетках
+  return{ar:sq(t.u.slice(0,2))+sq(t.u.slice(2,4))+ths+pus.map((u,k)=>planArrow(u,[.55,.4,.3][k])).join('')+(two?arrow(sf.pv[0],GOLD):'')+arrow(t.u,BLUE)+cs,L};
 };
 let litKey='';
 
@@ -460,11 +478,12 @@ let litKey='';
   document.head.append(st);
   const t=document.createElement('div');t.id='tmr';t.hidden=true;$('board').append(t);
   const card=document.createElement('div');card.className='card';
-  card.innerHTML='<div class="gl-h" style="margin:0"><b>Часы и таймер</b></div><div class="chips" id="s-tc"></div><label class="ck"><input type="checkbox" id="owait"><span>Бот ждёт «человеческое» время перед ходом</span></label><label class="ck"><input type="checkbox" id="ohide"><span>Показывать подсказку только после таймера</span></label>';
+  card.innerHTML='<div class="gl-h" style="margin:0"><b>Часы и таймер</b></div><div class="chips" id="s-tc"></div><label class="ck"><input type="checkbox" id="owait"><span>Бот ждёт «человеческое» время перед ходом</span></label><label class="ck"><input type="checkbox" id="ohide"><span>Показывать подсказку только после таймера</span></label><label class="ck"><input type="checkbox" id="opond"><span>Заранее считать ответы на вероятные ходы соперника</span></label>';
   $('pgo').parentNode.before(card);
-  const paint=()=>{$('s-tc').innerHTML=Object.entries(TCS).map(([k,v])=>`<button class="chip${(PC.tc||'0')==k?' on':''}" data-v="${k}">${v[0]}</button>`).join('');$('owait').checked=PC.wait!==false;$('ohide').checked=!!PC.hide};
+  const paint=()=>{$('s-tc').innerHTML=Object.entries(TCS).map(([k,v])=>`<button class="chip${(PC.tc||'0')==k?' on':''}" data-v="${k}">${v[0]}</button>`).join('');$('owait').checked=PC.wait!==false;$('ohide').checked=!!PC.hide;$('opond').checked=PC.ponder!==false};
   $('s-tc').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.tc=b.dataset.v;savePC();paint()}};
   $('owait').onchange=()=>{PC.wait=$('owait').checked;savePC()};
   $('ohide').onchange=()=>{PC.hide=$('ohide').checked;savePC()};
+  $('opond').onchange=()=>{PC.ponder=$('opond').checked;savePC();if(!PC.ponder&&G&&G.play)lvSync()};
   paint();
 })();
