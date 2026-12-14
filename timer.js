@@ -424,14 +424,14 @@ function planLine(t,mine){ // продолжение главного хода: 
 }
 function planArrow(u,op){
   const [x1,y1]=xy(u.slice(0,2)),[x2,y2]=xy(u.slice(2,4)),a=[x1*10+5,y1*10+5],b=[x2*10+5,y2*10+5],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,e=[b[0]-ux*2.6,b[1]-uy*2.6];
-  return `<g opacity="${op||.45}"><line x1="${a[0]}" y1="${a[1]}" x2="${e[0]}" y2="${e[1]}" stroke="${BLUE}" stroke-width="1.3" stroke-dasharray="2.5,2"/><polygon points="${b[0]},${b[1]} ${e[0]-uy*1.7},${e[1]+ux*1.7} ${e[0]+uy*1.7},${e[1]-ux*1.7}" fill="${BLUE}"/></g>`;
+  return `<g opacity="${op||.45}"><line x1="${a[0]}" y1="${a[1]}" x2="${e[0]}" y2="${e[1]}" stroke="${BLUE}" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="0.1,3"/><polygon points="${b[0]},${b[1]} ${e[0]-uy*1.7},${e[1]+ux*1.7} ${e[0]+uy*1.7},${e[1]-ux*1.7}" fill="${BLUE}"/></g>`;
 }
 
 /* подпись на клетке, куда идёт ход (проценты людей, оценка, план): у края клетки, дальнего от стрелки */
 function chipSvg(u,txt,bg,fg,ln){
   const [x1,y1]=xy(u.slice(0,2)),[x2,y2]=xy(u.slice(2,4)),sx=x2<x1?-1:1,sy=y2<y1?-1:1,w=Math.max(6.4,txt.length*1.85+2.6),h=3.8,
     cx0=x2*10+5+sx*Math.max(0,5-w/2-.3),cx=Math.min(80-w/2,Math.max(w/2,cx0)),cy=y2*10+5+sy*(5-h/2-.2); // cx не выходит за доску
-  return `<g pointer-events="none"><rect x="${cx-w/2}" y="${cy-h/2}" width="${w}" height="${h}" rx="1.9" fill="${bg}" stroke="${ln||'none'}" stroke-width=".35"/><text x="${cx}" y="${cy+.15}" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif" font-size="2.9" font-weight="700" fill="${fg}">${esc(txt)}</text></g>`;
+  return `<g pointer-events="none"><rect x="${cx-w/2}" y="${cy-h/2}" width="${w}" height="${h}" rx="1.9" fill="${bg}" stroke="${ln||'#ffffff55'}" stroke-width=".3"/><text x="${cx}" y="${cy+.15}" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif" font-size="2.9" font-weight="700" fill="${fg}">${esc(txt)}</text></g>`;
 }
 function thinArrow(u,col){
   const [x1,y1]=xy(u.slice(0,2)),[x2,y2]=xy(u.slice(2,4)),a=[x1*10+5,y1*10+5],b=[x2*10+5,y2*10+5],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,e=[b[0]-ux*2.4,b[1]-uy*2.4];
@@ -448,7 +448,7 @@ hintParts=function(){ // главный ход крупно, под ним 1–2
   if(!t)return{ar:'',L:`<span id="hph" style="color:var(--m)">${G.phase||'Движок думает…'}</span>`};
   if(!shown(t))return{ar:'',L:crit+'<div class="wait"><span>Ход появится после таймера</span><span id="hcnt"></span><button data-skip="1">Показать сразу</button></div><div class="pg"><div id="hpg"></div></div>'};
   const l=(r&&r.l)||[],mine=l.find(x=>x.pv[0]===t.u),sf=PC.eng!='sf'?l.find(x=>x.best):null,two=!!sf&&sf.pv[0]!==t.u;
-  const sq=q=>{const [x,y]=xy(q);return `<rect x="${x*10}" y="${y*10}" width="10" height="10" fill="${BLUE}" fill-opacity=".55"/>`};
+  const sq=q=>{const [x,y]=xy(q);return `<rect x="${x*10+.5}" y="${y*10+.5}" width="9" height="9" rx="1.6" fill="${BLUE}" fill-opacity=".32" stroke="${BLUE}" stroke-opacity=".75" stroke-width=".6"/>`};
   const row=(cls,tag,col,u,x,extra)=>`<div class="hr ${cls}"><b style="background:${col}">${tag}</b><span class="mv">${san1(fen,u)}</span>${extra}${pills(x)}${pctBadge(x)}</div>`;
   let L=crit+row('main',t.book?'Дебют':PC.eng!='sf'?'Maia':'Ход',BLUE,t.u,mine,sf&&!two?'<span class="pill">лучший SF</span>':'');
   const alts=l.filter(x=>x.pv[0]!==t.u).sort((a,b)=>(b===sf)-(a===sf)).slice(0,2);
@@ -460,9 +460,9 @@ hintParts=function(){ // главный ход крупно, под ним 1–2
   for(const x of alts)if(!(x===sf&&two))ths+=thinArrow(x.pv[0],'#bbb9b4'); // запасные ходы — тонкие стрелки
   if(!t.book&&mine&&chipTxt(mine))cs+=chipSvg(t.u,chipTxt(mine),...PCT);
   for(const x of alts)if(chipTxt(x))cs+=chipSvg(x.pv[0],chipTxt(x),...PCT);
-  const pus=p?p.us.slice(0,3):[];
-  pus.forEach((u,k)=>{cs+=chipSvg(u,p.san[k],...PLN)}); // план: ходы по порядку, подписаны на своих клетках
-  return{ar:sq(t.u.slice(0,2))+sq(t.u.slice(2,4))+ths+pus.map((u,k)=>planArrow(u,[.55,.4,.3][k])).join('')+(two?arrow(sf.pv[0],GOLD):'')+arrow(t.u,BLUE)+cs,L};
+  const pus=p?p.us.slice(0,2):[]; // план: следующий ход чётко, второй — полупрозрачный
+  pus.forEach((u,k)=>{const c=chipSvg(u,p.san[k],...PLN);cs+=k?`<g opacity=".5">${c}</g>`:c}); // план: ходы по порядку, подписаны на своих клетках
+  return{ar:sq(t.u.slice(0,2))+sq(t.u.slice(2,4))+ths+pus.map((u,k)=>planArrow(u,[.8,.28][k])).join('')+(two?arrow(sf.pv[0],GOLD):'')+arrow(t.u,BLUE)+cs,L};
 };
 let litKey='';
 
@@ -474,7 +474,10 @@ let litKey='';
     +'#lines .pct{margin-left:auto;flex:none;display:flex;align-items:center;gap:5px;font-size:11px}.pct i{width:36px;height:5px;border-radius:3px;background:#55524d;overflow:hidden}.pct u{display:block;height:100%;background:#ff9f2e}'
     +'#lines .pill{font-size:11px;border-radius:10px;padding:0 7px;background:#4a4743;color:#fff}#lines .pill.pp{background:#1f5266}#lines .pill.pi{background:#5b4a35}#lines .pill.ps{background:#47502f}'
     +'#lines .crit{background:#f2a93b;color:#231a08;font-weight:800;border-radius:7px;padding:5px 9px;margin-bottom:3px}#lines .plan{color:#a8dff2}#lines .leg{flex-wrap:wrap;gap:10px;font-size:11px}#lines .leg span{overflow:visible}'
-    +'#lines .wait{align-items:center;flex-wrap:wrap;color:var(--m)}#lines .wait button{margin-left:auto;background:#3d3a37;color:#fff;border:0;border-radius:6px;padding:3px 9px;font-size:12px}#lines .pg{height:7px;padding:0;background:#403d39;border-radius:4px;overflow:hidden}#hpg{width:0;background:#38c6f4}';
+    +'#lines .wait{align-items:center;flex-wrap:wrap;color:var(--m)}#lines .wait button{margin-left:auto;background:#3d3a37;color:#fff;border:0;border-radius:6px;padding:3px 9px;font-size:12px}#lines .pg{height:7px;padding:0;background:#403d39;border-radius:4px;overflow:hidden}#hpg{width:0;background:#38c6f4}'
+    +'#rev.play #lines,#rev.play #stc,#rev.play #card{display:none!important}'
+    +'#arr>*{filter:drop-shadow(0 .4px .7px #0007);animation:arrIn .28s ease-out both}@keyframes arrIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}#arr>*{transform-origin:center;transform-box:fill-box}'
+    +'#tmr{box-shadow:0 3px 12px #0008;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-weight:600;letter-spacing:.2px;border:1px solid #ffffff22;transition:background .25s}#tmr.go{box-shadow:0 3px 14px #5d8a3466}';
   document.head.append(st);
   const t=document.createElement('div');t.id='tmr';t.hidden=true;$('board').append(t);
   const card=document.createElement('div');card.className='card';
