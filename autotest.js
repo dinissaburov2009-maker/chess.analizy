@@ -60,6 +60,10 @@ async function analyse(gm,aWhite,T,say){
     prev=next;
   }
 }
+function addTime(T,gm,aWhite){
+  T.forEach((x,k)=>{const c=(k==0)==aWhite?'w':'b',t=gm.tm[c];
+    x.ts=(x.ts||0)+t.s;x.tn=(x.tn||0)+t.n;x.left=(x.left||0)+Math.max(0,gm.clk[c])/1000;x.flag=(x.flag||0)+t.flag});
+}
 function table(T,games){
   const [a,b]=T;if(!a.n||!b.n)return'';
   const row=(n,f)=>'\n'+n.padEnd(13)+String(f(a)).padStart(7)+String(f(b)).padStart(9);
@@ -71,20 +75,37 @@ function table(T,games){
     row('Зевки/парт.',x=>per(x.bl))+
     row('Ошибки/парт.',x=>per(x.mi))+
     row('Неточн./парт',x=>per(x.ina))+
+    (a.tn?row('Сек. на ход',x=>(x.ts/x.tn).toFixed(1))+
+      row('Остаток, сек',x=>Math.round(x.left/games))+
+      row('Флаги',x=>x.flag):'')+
     PH.map((p,i)=>row(p+' %',x=>x.ph[i][1]?(x.ph[i][0]/x.ph[i][1]).toFixed(1):'—')).join('');
 }
+
+// сколько бот «думал бы» в партии с часами (та же thinkSec, что в приложении; ждать не нужно)
+function virtSec(s,g,fen,u,tc,clk){
+  const oG=G,oTc=PC.tc;
+  try{PC.tc=tc;G={mv:g.mv,fen:g.fen,R:[],ck:clk,seed:g.seed,elo:s.eng=='sf'?s.elo:s.ml};
+    return thinkSec(g.i,fen,{pv:[u],sc:0},1,[],G.elo)}
+  finally{G=oG;PC.tc=oTc}
+}
+let tc='0';
 
 async function game(a,b,aWhite,op,say){
   const c=new Chess(),g={fen:[c.fen()],mv:[],i:0,seed:String(Math.random())};
   const push=m=>{g.mv.push(m);g.fen.push(c.fen());g.i++};
   const m2u=m=>m.from+m.to+(m.promotion||''),uci=[];
   for(const san of op.split(' ')){const m=c.move(san);uci.push(m2u(m));push(m)}
-  const o=uci.length,end=res=>({res,f:g.fen,m:uci,o,pgn:`[White "${aWhite?a.n:b.n}"]\n[Black "${aWhite?b.n:a.n}"]\n[Result "${res==.5?'1/2-1/2':(res==1)==aWhite?'1-0':'0-1'}"]\n\n${c.pgn()}`});
+  const [,base,inc]=TCS[tc],clk={w:base*1000,b:base*1000},tm={w:{s:0,n:0,flag:0},b:{s:0,n:0,flag:0}};
+  const o=uci.length,end=res=>({res,clk,tm,f:g.fen,m:uci,o,pgn:`[White "${aWhite?a.n:b.n}"]\n[Black "${aWhite?b.n:a.n}"]\n[TimeControl "${base?base+'+'+inc:'-'}"]\n[Result "${res==.5?'1/2-1/2':(res==1)==aWhite?'1-0':'0-1'}"]\n\n${c.pgn()}`});
   let lead=0;
   while(!c.game_over()&&g.i<240){
     if(stop)return null;
     const s=(c.turn()=='w')==aWhite?a:b,u=await move(s,g,c.fen());
     if(stop)return null;
+    const side=c.turn(),fen=c.fen(),sec=base&&u?virtSec(s,g,fen,u,tc,clk):0;
+    if(base){clk[side]-=sec*1000;tm[side].s+=sec;tm[side].n++;
+      if(clk[side]<=0){tm[side].flag=1;return end((side=='b')==aWhite?1:0)}
+      clk[side]+=inc*1000}
     const m=u&&c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});
     if(!m)throw new Error(s.n+' не сделал ход');
     uci.push(m2u(m));push(m);say(Math.ceil(g.i/2));
@@ -108,7 +129,7 @@ function line(name,r,sfElo){
 }
 
 async function run(player,list){ // list: [[соперник, партий]]
-  if(busy)return;busy=true;stop=false;report='';fast=$('at-fast').checked;
+  if(busy)return;busy=true;stop=false;report='';fast=$('at-fast').checked;tc=$('at-tc').value;
   const out=$('at-out'),st=$('at-st');$('at-stop').hidden=false;
   let wake;try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   const a=spec(player),total=list.reduce((s,x)=>s+x[1],0),done=[];let k=0;pgns=[];
@@ -123,10 +144,10 @@ async function run(player,list){ // list: [[соперник, партий]]
         if(!gm)break;
         const res=gm.res;pgns.push(gm.pgn);
         await analyse(gm,j%2==0,T,(x,y)=>st.textContent=`Разбор партии ${k}: ход ${x} из ${y}`);
-        if(!stop){cnt++;tab=table(T,cnt)}
+        if(!stop){cnt++;if(tc!='0')addTime(T,gm,j%2==0);tab=table(T,cnt)}
         r[res==1?'w':res==0?'l':'d']++;
         const cur=line(b.n,r,b.eng=='sf'?b.elo:0)+tab;
-        report=`Тестируем: ${a.n}${fast?' (быстрый режим)':''}\n\n`+done.concat(cur).join('\n\n');out.textContent=report;
+        report=`Тестируем: ${a.n}, ${TCS[tc][0]}${fast?' (быстрый режим)':''}\n\n`+done.concat(cur).join('\n\n');out.textContent=report;
       }
       done.push(line(b.n,r,b.eng=='sf'?b.elo:0)+tab);
       if(stop)break;
@@ -160,6 +181,7 @@ const box=document.createElement('div');box.id='at';box.hidden=true;
 box.innerHTML=`<div><button id="at-x">Закрыть</button><h3>Автотест</h3>
 <label>Кого тестируем<select id="at-a">${opts}${sfo}</select></label>
 <label style="display:flex;gap:10px;align-items:center"><input id="at-fast" type="checkbox" checked style="width:auto">Быстрый режим</label>
+<label>Режим (контроль времени)<select id="at-tc">${Object.entries(TCS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select></label>
 <h4>Обычные тесты</h4>${QUICK.map((q,i)=>`<button data-q="${i}">${q[0]}</button>`).join('')}
 <h4>Свой тест</h4>
 <label>Соперник<select id="at-b">${opts}${sfo}</select></label>
