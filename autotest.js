@@ -24,7 +24,7 @@ async function hintMove(s,g,fen){
   await lvSearch(fen,'go movetime '+(MOB?1100:1500),S.info);
   const L=S.lines.filter(Boolean).sort((a,b)=>tw*(b.sc-a.sc));if(!L.length||stop)return null;
   const oG=G,oShow=lvShow,m=s.mem;let top=null;
-  const h={mode:'eng',play:true,fen:g.fen,mv:g.mv,i:g.i,R:m.R,pl:m.pl,ck:g.ck,me:fen.split(' ')[1],seed:g.seed,bk:g.mv.map((x,k)=>k<g.o),elo:s.ml};
+  const h={mode:'eng',play:false,fen:g.fen,mv:g.mv,i:g.i,R:m.R,pl:m.pl,ck:g.ck,me:fen.split(' ')[1],seed:g.seed,bk:g.mv.map((x,k)=>k<g.o),elo:s.ml};
   if(s.eng=='sf'){try{G=h;return humanPick(fen,L,tw,s.elo)[0].pv[0]}finally{G=oG}}
   try{G=h;lvShow=(id,f,lines)=>{top=lines.filter(Boolean)};await maHint(++LV.seq,fen,L,tw,h)}
   finally{G=oG;lvShow=oShow}
@@ -161,11 +161,14 @@ function line(name,r,sfElo){
 
 async function run(player,list){ // list: [[соперник, партий]]
   if(busy)return;busy=true;stop=false;report='';fast=$('at-fast').checked;tc=$('at-tc').value;
+  const realG=G,realKill=lvKill;
   const out=$('at-out'),st=$('at-st');$('at-stop').hidden=false;
   let wake;try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   const a=Object.assign(spec(player),{hint:true}),total=list.reduce((s,x)=>s+x[1],0),done=[];let k=0;pgns=[];
   try{
-    lvStop();
+    lvStop();G=null;lvKill=()=>{};
+    st.textContent='Загрузка движка…';
+    if(!await lvEnsure())throw new Error('Stockfish не загрузился');
     for(const [v,n] of list){
       const b=Object.assign(spec(v),{hint:true}),r={w:0,d:0,l:0},T=[blank(),blank()];let cnt=0,tab='';
       for(let j=0;j<n&&!stop;j++){
@@ -203,7 +206,9 @@ async function run(player,list){ // list: [[соперник, партий]]
       if(stop)break;
     }
     st.textContent=stop?'Остановлено':'Готово';
-  }catch(e){st.textContent='Ошибка: '+(e&&e.message||e)}
+  }catch(e){const at=String(e&&e.stack||'').match(/[\w-]+\.(js|html)[^\s:]*:\d+/g);
+    st.textContent='Ошибка: '+(e&&e.message||e)+(at?' ['+at.slice(0,3).join(', ')+']':'')}
+  finally{lvKill=realKill;G=realG;if(G&&G.ck)G.ck.at=Date.now()}
   if(report)try{localStorage.setItem('ca_at',report)}catch(e){}
   try{wake&&wake.release()}catch(e){}
   $('at-stop').hidden=true;busy=false;
@@ -232,7 +237,7 @@ const QUICK=[
   ['Точный: Stockfish 1800, 30 партий',[['sf:1800',30]]]];
 
 const box=document.createElement('div');box.id='at';box.hidden=true;
-box.innerHTML=`<div><button id="at-x">Закрыть</button><h3>Автотест</h3>
+box.innerHTML=`<div><button id="at-x">Закрыть</button><h3>Автотест, версия 3</h3>
 <label>Кого тестируем<select id="at-a">${opts}${sfo}</select></label>
 <label style="display:flex;gap:10px;align-items:center"><input id="at-fast" type="checkbox" style="width:auto">Быстрый режим</label>
 <label>Режим (контроль времени)<select id="at-tc">${Object.entries(TCS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select></label>
