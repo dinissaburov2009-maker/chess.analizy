@@ -117,6 +117,16 @@ function virtSec(s,g,fen,u,tc,clk){
 }
 let tc='0';
 
+// если ход или оценка не пришли за 45 с — перезапускаем движок и повторяем
+let kill=null,restarts=0;
+async function guard(fn){
+  for(let i=0;;i++){let t;
+    try{return await Promise.race([fn(),new Promise((_,no)=>t=setTimeout(()=>no(new Error('движок не отвечает')),45000))])}
+    catch(e){if(i>=2||stop)throw e;restarts++;kill();G=null;$('at-st').textContent='Движок завис, перезапускаю…'}
+    finally{clearTimeout(t)}
+  }
+}
+
 async function game(a,b,aWhite,op,say,hook){
   const c=new Chess(),g={fen:[c.fen()],mv:[],i:0,seed:String(Math.random())};
   const push=m=>{g.mv.push(m);g.fen.push(c.fen());g.i++};
@@ -130,7 +140,7 @@ async function game(a,b,aWhite,op,say,hook){
   await hook(g,clk);
   while(!c.game_over()&&g.i<240){
     if(stop)return null;
-    const s=(c.turn()=='w')==aWhite?a:b,u=await move(s,g,c.fen());
+    const s=(c.turn()=='w')==aWhite?a:b,u=await guard(()=>move(s,g,c.fen()));
     if(stop)return null;
     const side=c.turn(),fen=c.fen(),sec=base&&u?virtSec(s,g,fen,u,tc,clk):0;
     if(base){clk[side]-=sec*1000;tm[side].s+=sec;tm[side].n++;
@@ -161,7 +171,7 @@ function line(name,r,sfElo){
 
 async function run(player,list){ // list: [[соперник, партий]]
   if(busy)return;busy=true;stop=false;report='';fast=$('at-fast').checked;tc=$('at-tc').value;
-  const realG=G,realKill=lvKill;
+  const realG=G,realKill=lvKill,realShow=lvShow,pc0=Object.fromEntries(KEYS.map(x=>[x,PC[x]]));kill=realKill;restarts=0;
   const out=$('at-out'),st=$('at-st');$('at-stop').hidden=false;
   let wake;try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   const a=Object.assign(spec(player),{hint:true}),total=list.reduce((s,x)=>s+x[1],0),done=[];let k=0;pgns=[];
@@ -179,7 +189,7 @@ async function run(player,list){ // list: [[соперник, партий]]
         const hook=async(g,clk,u,san)=>{
           const fen=g.fen[g.i],me=aWhite?'w':'b',op=aWhite?'b':'w';
           draw(fen,u,!aWhite);
-          const next=await evalPos(fen);
+          const next=await guard(()=>evalPos(fen));
           if(u){const f=g.fen[g.i-1],own=(f.split(' ')[1]=='w')==aWhite,side=own?0:1;
             const q=judge(prev,next,f,u,g.i-1,T[side]);
             // тот же ход — в счётчик текущей партии
@@ -205,10 +215,10 @@ async function run(player,list){ // list: [[соперник, партий]]
       done.push(line(b.n,r,b.eng=='sf'?b.elo:0)+tab);
       if(stop)break;
     }
-    st.textContent=stop?'Остановлено':'Готово';
+    st.textContent=(stop?'Остановлено':'Готово')+(restarts?' · перезапусков движка: '+restarts:'');
   }catch(e){const at=String(e&&e.stack||'').match(/[\w-]+\.(js|html)[^\s:]*:\d+/g);
     st.textContent='Ошибка: '+(e&&e.message||e)+(at?' ['+at.slice(0,3).join(', ')+']':'')}
-  finally{lvKill=realKill;G=realG;if(G&&G.ck)G.ck.at=Date.now()}
+  finally{lvKill=realKill;lvShow=realShow;Object.assign(PC,pc0);G=realG;if(G&&G.ck)G.ck.at=Date.now()}
   if(report)try{localStorage.setItem('ca_at',report)}catch(e){}
   try{wake&&wake.release()}catch(e){}
   $('at-stop').hidden=true;busy=false;
@@ -237,7 +247,7 @@ const QUICK=[
   ['Точный: Stockfish 1800, 30 партий',[['sf:1800',30]]]];
 
 const box=document.createElement('div');box.id='at';box.hidden=true;
-box.innerHTML=`<div><button id="at-x">Закрыть</button><h3>Автотест, версия 3</h3>
+box.innerHTML=`<div><button id="at-x">Закрыть</button><h3>Автотест, версия 4</h3>
 <label>Кого тестируем<select id="at-a">${opts}${sfo}</select></label>
 <label style="display:flex;gap:10px;align-items:center"><input id="at-fast" type="checkbox" style="width:auto">Быстрый режим</label>
 <label>Режим (контроль времени)<select id="at-tc">${Object.entries(TCS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select></label>
