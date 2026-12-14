@@ -41,8 +41,19 @@
     const cur = G.fen[G.mv.length];
     if (cur.split(' ')[0] === fen.split(' ')[0]) return;
     const p = path(cur, fen, 3);
-    if (p) p.forEach(m => doMove(m[0], m[1], m[2] || undefined));
+    if (p) playFast(p);
     else begin(fen);
+  }
+
+  // Ход с планшета: короткая анимация, а тяжёлый пересчёт подсказок — после отрисовки хода
+  function playFast(p) {
+    const bd = document.getElementById('board'), real = lvSync;
+    let pend = false;
+    if (bd) { bd.classList.add('fast'); setTimeout(() => bd.classList.remove('fast'), 220); }
+    lvSync = () => { pend = true; };
+    try { p.forEach(m => doMove(m[0], m[1], m[2] || undefined)); }
+    finally { lvSync = real; }
+    if (pend) requestAnimationFrame(() => setTimeout(() => { if (G && G.play) lvSync(); }, 0));
   }
 
   // Значок связи в углу экрана (зелёный = Termux на связи)
