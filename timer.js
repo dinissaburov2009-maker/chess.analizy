@@ -72,19 +72,19 @@ function ckPaint(){
 }
 /* ---- таймер на доске ---- */
 function tmrPaint(){
-  const e=$('tmr'),fen=G.fen[G.i],ch=new Chess(fen);let txt='',done=false,p=0,rest=0;
+  const e=$('tmr');if(!e)return;const fen=G.fen[G.i],ch=chLite(fen);let txt='',done=false,p=0,rest=0;
   if(!G.resign&&!ch.game_over()&&!PS.promo){
     if(G.mode=='eng'&&ch.turn()!=G.me){
       if(G.think&&G.botEnd>Date.now()){txt='⏱ соперник '+((G.botEnd-Date.now())/1000).toFixed(1)+' с';p=1-(G.botEnd-Date.now())/Math.max(1,G.botEnd-G.botT0)}
     }else if(hint&&sideOk()){
       const x=target();
       if(!x){const why=$('st').textContent;txt='⏳ '+(Date.now()-stuckAt>4000&&why?why.slice(0,34):'ищу ход… '+((Date.now()-G.hT0)/1000).toFixed(1)+' с')}
-      else{const left=(x.dl-(Date.now()-G.hT0))/1000,mv=PC.hide&&left>0?'':' · '+san1(fen,x.u)+(x.book?' · дебют':x.plan?' · план':'');
-        done=left<=0;rest=Math.max(0,left);p=1-rest*1000/Math.max(1,x.dl);txt=(done?'✓ ходи':'⏱ '+left.toFixed(1)+' из '+(x.dl/1000).toFixed(1)+' с')+mv}
+      else{const left=(x.dl-(Date.now()-G.hT0))/1000,mv=PC.hide&&left>0?'':' '+sanC(fen,x.u);
+        done=left<=0;rest=Math.max(0,left);p=1-rest*1000/Math.max(1,x.dl);txt=(done?'✓':'⏱ '+left.toFixed(1)+' с')+mv}
     }
   }
   e.textContent=txt;e.hidden=!txt;e.classList.toggle('go',done);
-  p=Math.round(Math.max(0,Math.min(1,p))*100)+'%';e.style.setProperty('--p',p);
+  p=Math.round(Math.max(0,Math.min(1,p))*100)+'%';e.style.setProperty('--p',p);e.style.setProperty('--s',parseFloat(p)/100);
   const bar=$('hpg'),cnt=$('hcnt'),ph=$('hph'); // прогресс в #lines обновляем на месте, чтобы кнопка не перерисовывалась
   if(bar)bar.style.width=p;if(cnt)cnt.textContent=p+' · ещё '+rest.toFixed(1)+' с';if(ph&&G.phase)ph.textContent=G.phase;
 }
@@ -98,11 +98,11 @@ async function maiaOnly(){ // Stockfish не отвечает: ход подск
 }
 setInterval(()=>{
   if(!G||!G.play){const e=$('tmr');if(e)e.hidden=true;return}
-  ckSync();ckPaint();tmrPaint();
+  ckSync();ckPaint();
   const t=target(),lk=G.fen[G.i]+(shown(t)?t.u:'');
   if(lk!==litKey){litKey=lk;const h=hintParts();$('arr').innerHTML=h.ar;$('lines').innerHTML=h.L}
   // страховка: нет подсказки — через 8 с спрашиваем Maia, после 30 с тишины перезапускаем движок
-  const need=hint&&!G.resign&&sideOk()&&!G.R[G.i]&&!new Chess(G.fen[G.i]).game_over(),key=need?G.fen[G.i]:'',st=$('st').textContent;
+  const need=hint&&!G.resign&&sideOk()&&!G.R[G.i]&&!gameOver(G.fen[G.i]),key=need?G.fen[G.i]:'',st=$('st').textContent;
   if(key!==stuckKey){stuckKey=key;stuckAt=Date.now();stuckSt=st;stuckN=0}
   else if(key){
     const t=Date.now()-stuckAt;
@@ -403,12 +403,26 @@ bookMove=function(s,i){
   const san=opMap(o).get(posKey(G.fen[i]));return san?ch.move(san,{sloppy:true}):null;
 };
 /* ---- названный ход горит голубым ---- */
+let _gf='',_go=false;
+const gameOver=fen=>{if(fen!==_gf){_gf=fen;_go=new Chess(fen).game_over()}return _go};   // кэш: позиция не меняется между тиками
+const chLite=fen=>({turn:()=>fen.split(' ')[1],game_over:()=>gameOver(fen)});
+const _sanC={};const sanC=(fen,u)=>{const k=fen+u;return _sanC[k]||(_sanC[k]=san1(fen,u))};
+let stab={f:'',u:'',c:'',cs:0}; // удерживаем главный ход, чтобы стрелка не прыгала между почти равными вариантами
 function target(){
   if(!G||!G.play||!hint||PS.promo||G.resign||!sideOk())return null;
-  const fen=G.fen[G.i],ch=new Chess(fen);if(ch.game_over())return null;
+  const fen=G.fen[G.i],ch=chLite(fen);if(ch.game_over())return null;
   const om=bookMove(ch.turn(),G.i),x=G.R[G.i]&&G.R[G.i].l&&G.R[G.i].l[0];
   if(om){const u=om.from+om.to+(om.promotion||'');return{u,book:true,dl:300}} // теория: сразу «✓ ходи»
-  return x?{u:x.pv[0],dl:x.dl,plan:!!x.fromPlan}:null;
+  if(!x)return null;
+  const l=G.R[G.i].l;
+  if(stab.f!==fen){stab={f:fen,u:x.pv[0],c:'',cs:0}}
+  else if(x.pv[0]!==stab.u){
+    if(!l.find(y=>y.pv[0]===stab.u)){stab.u=x.pv[0];stab.c=''}
+    else if(stab.c!==x.pv[0]){stab.c=x.pv[0];stab.cs=Date.now()}
+    else if(Date.now()-stab.cs>600){stab.u=x.pv[0];stab.c=''}
+  }else stab.c='';
+  const hx=l.find(y=>y.pv[0]===stab.u)||x;
+  return{u:hx.pv[0],dl:x.dl,plan:!!hx.fromPlan};
 }
 const shown=t=>t&&(!PC.hide||Date.now()-G.hT0>=t.dl);
 const hintBase=hintParts;
@@ -422,9 +436,14 @@ function planLine(t,mine){ // продолжение главного хода: 
   for(let j=0;j<seq.length;j++){const m=tryMv(c,seq[j]);if(!m)break;if(j&&j%2===0){const uu=m.from+m.to+(m.promotion||'');san.push(m.san);us.push(uu);if(!u)u=uu}}
   return u?{u,san,us}:null;
 }
-function planArrow(u,op){
+const GREEN='#6fd05a';
+function planArrow(u){ // следующий ход по плану: зелёная, чуть тоньше главной и прозрачнее
   const [x1,y1]=xy(u.slice(0,2)),[x2,y2]=xy(u.slice(2,4)),a=[x1*10+5,y1*10+5],b=[x2*10+5,y2*10+5],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,e=[b[0]-ux*2.6,b[1]-uy*2.6];
-  return `<g opacity="${op||.45}"><line x1="${a[0]}" y1="${a[1]}" x2="${e[0]}" y2="${e[1]}" stroke="${BLUE}" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="0.1,3"/><polygon points="${b[0]},${b[1]} ${e[0]-uy*1.7},${e[1]+ux*1.7} ${e[0]+uy*1.7},${e[1]-ux*1.7}" fill="${BLUE}"/></g>`;
+  return `<g opacity=".82"><line x1="${a[0]}" y1="${a[1]}" x2="${e[0]}" y2="${e[1]}" stroke="${GREEN}" stroke-width="1.5" stroke-linecap="round"/><polygon points="${b[0]},${b[1]} ${e[0]-uy*1.9},${e[1]+ux*1.9} ${e[0]+uy*1.9},${e[1]-ux*1.9}" fill="${GREEN}"/></g>`;
+}
+function mainArrow(u){ // главный ход: толще и ярче всего остального
+  const [x1,y1]=xy(u.slice(0,2)),[x2,y2]=xy(u.slice(2,4)),a=[x1*10+5,y1*10+5],b=[x2*10+5,y2*10+5],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,e=[b[0]-ux*3.4,b[1]-uy*3.4];
+  return `<g class="main"><line x1="${a[0]}" y1="${a[1]}" x2="${e[0]}" y2="${e[1]}" stroke="${BLUE}" stroke-width="2.6" stroke-linecap="round" opacity=".95"/><polygon points="${b[0]},${b[1]} ${e[0]-uy*2.7},${e[1]+ux*2.7} ${e[0]+uy*2.7},${e[1]-ux*2.7}" fill="${BLUE}" opacity=".95"/></g>`;
 }
 
 /* подпись на клетке, куда идёт ход (проценты людей, оценка, план): у края клетки, дальнего от стрелки */
@@ -435,7 +454,7 @@ function chipSvg(u,txt,bg,fg,ln){
 }
 function thinArrow(u,col){
   const [x1,y1]=xy(u.slice(0,2)),[x2,y2]=xy(u.slice(2,4)),a=[x1*10+5,y1*10+5],b=[x2*10+5,y2*10+5],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,e=[b[0]-ux*2.4,b[1]-uy*2.4];
-  return `<g opacity=".42"><line x1="${a[0]}" y1="${a[1]}" x2="${e[0]}" y2="${e[1]}" stroke="${col}" stroke-width="1.2" stroke-linecap="round"/><polygon points="${b[0]},${b[1]} ${e[0]-uy*1.7},${e[1]+ux*1.7} ${e[0]+uy*1.7},${e[1]-ux*1.7}" fill="${col}"/></g>`;
+  return `<g opacity=".6"><line x1="${a[0]}" y1="${a[1]}" x2="${e[0]}" y2="${e[1]}" stroke="${col}" stroke-width="1.4" stroke-linecap="round"/><polygon points="${b[0]},${b[1]} ${e[0]-uy*1.7},${e[1]+ux*1.7} ${e[0]+uy*1.7},${e[1]-ux*1.7}" fill="${col}"/></g>`;
 }
 const chipTxt=x=>!x?'':x.mp!=null?(x.mp*100<1?'<1%':Math.round(x.mp*100)+'%'):fmt(x.sc); // % людей (Maia) или оценка (Stockfish)
 const pctBadge=x=>{if(!x||x.mp==null)return '';const v=x.mp*100;
@@ -447,24 +466,35 @@ hintParts=function(){ // главный ход крупно, под ним 1–2
   const crit=r&&G.crit===fen?'<div class="crit">⚠ Критический момент (нужна точность)</div>':'';
   if(!t)return{ar:'',L:`<span id="hph" style="color:var(--m)">${G.phase||'Движок думает…'}</span>`};
   if(!shown(t))return{ar:'',L:crit+'<div class="wait"><span>Ход появится после таймера</span><span id="hcnt"></span><button data-skip="1">Показать сразу</button></div><div class="pg"><div id="hpg"></div></div>'};
-  const l=(r&&r.l)||[],mine=l.find(x=>x.pv[0]===t.u),sf=PC.eng!='sf'?l.find(x=>x.best):null,two=!!sf&&sf.pv[0]!==t.u;
+  const l=(r&&r.l)||[],mine=l.find(x=>x.pv[0]===t.u),sf=PC.eng!='sf'?l.find(x=>x.best):null,two=!t.book&&!!sf&&sf.pv[0]!==t.u;
   const sq=q=>{const [x,y]=xy(q);return `<rect x="${x*10+.5}" y="${y*10+.5}" width="9" height="9" rx="1.6" fill="${BLUE}" fill-opacity=".32" stroke="${BLUE}" stroke-opacity=".75" stroke-width=".6"/>`};
   const row=(cls,tag,col,u,x,extra)=>`<div class="hr ${cls}"><b style="background:${col}">${tag}</b><span class="mv">${san1(fen,u)}</span>${extra}${pills(x)}${pctBadge(x)}</div>`;
   let L=crit+row('main',t.book?'Дебют':PC.eng!='sf'?'Maia':'Ход',BLUE,t.u,mine,sf&&!two?'<span class="pill">лучший SF</span>':'');
-  const alts=l.filter(x=>x.pv[0]!==t.u).sort((a,b)=>(b===sf)-(a===sf)).slice(0,2);
+  const alts=t.book?[]:l.filter(x=>x.pv[0]!==t.u).sort((a,b)=>(b===sf)-(a===sf)).slice(0,1);
   for(const x of alts)L+=row('alt',x===sf&&two?'SF '+fmt(x.sc):fmt(x.sc),x===sf&&two?GOLD:'#bbb9b4',x.pv[0],x,'');
   const p=planLine(t,mine);
   if(p)L+=`<div class="plan">🎯 План далее: ${p.san.join(' → ')}</div>`;
   L+=`<div class="leg"><span style="color:${BLUE}">● Главный ход</span>${p?`<span style="color:${BLUE};opacity:.7">┄ План далее</span>`:''}${two?`<span style="color:${GOLD}">● Лучший SF</span>`:''}${mine&&mine.mp!=null?'<span style="color:#ffb347">% — так ходят люди</span>':''}</div>`;
   const PCT=['#3b2606','#ffb347','#ff9f2e'],PLN=['#0d2a35','#a8dff2',BLUE];let cs='',ths='';
-  for(const x of alts)if(!(x===sf&&two))ths+=thinArrow(x.pv[0],'#bbb9b4'); // запасные ходы — тонкие стрелки
+  if(alts[0]&&!two)ths+=thinArrow(alts[0].pv[0],'#e4e2dc'); // запасной ход: тонкая бледная стрелка (если есть золотая SF, она и есть запасной)
   if(!t.book&&mine&&chipTxt(mine))cs+=chipSvg(t.u,chipTxt(mine),...PCT);
-  for(const x of alts)if(chipTxt(x))cs+=chipSvg(x.pv[0],chipTxt(x),...PCT);
-  const pus=p?p.us.slice(0,2):[]; // план: следующий ход чётко, второй — полупрозрачный
-  pus.forEach((u,k)=>{const c=chipSvg(u,p.san[k],...PLN);cs+=k?`<g opacity=".5">${c}</g>`:c}); // план: ходы по порядку, подписаны на своих клетках
-  return{ar:sq(t.u.slice(0,2))+sq(t.u.slice(2,4))+ths+pus.map((u,k)=>planArrow(u,[.8,.28][k])).join('')+(two?arrow(sf.pv[0],GOLD):'')+arrow(t.u,BLUE)+cs,L};
+  const used=new Set([t.u.slice(2,4)]); // плашки не накладываются друг на друга
+  for(const x of alts){const d=x.pv[0].slice(2,4);if(chipTxt(x)&&!used.has(d)){used.add(d);cs+=chipSvg(x.pv[0],chipTxt(x),...PCT)}}
+  const pus=p?p.us.slice(0,1).filter(u=>u!==t.u):[]; // план: только один следующий ход
+  return{ar:sq(t.u.slice(0,2))+sq(t.u.slice(2,4))+ths+pus.map(u=>planArrow(u)).join('')+(two?arrow(sf.pv[0],GOLD):'')+mainArrow(t.u)+cs,L};
 };
 let litKey='';
+(function tmrLoop(){ // плавный таймер: свой цикл по кадрам, не зависит от тяжёлого интервала
+  let last=0;
+  function f(t){requestAnimationFrame(f);if(t-last<50)return;last=t;
+    try{if(typeof G!=='undefined'&&G&&G.play)tmrPaint()}catch(e){}}
+  requestAnimationFrame(f);
+})();
+(function(){ // #arr перерисовывается из нескольких мест; одинаковую разметку пропускаем, чтобы не мигало
+  const a=document.getElementById('arr'),d=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
+  if(!a||!d||!d.set)return;let last=null;
+  Object.defineProperty(a,'innerHTML',{configurable:true,get(){return d.get.call(a)},set(v){if(v===last)return;last=v;d.set.call(a,v)}});
+})();
 
 /* ---- настройки ---- */
 (function(){
@@ -476,7 +506,7 @@ let litKey='';
     +'#lines .crit{background:#f2a93b;color:#231a08;font-weight:800;border-radius:7px;padding:5px 9px;margin-bottom:3px}#lines .plan{color:#a8dff2}#lines .leg{flex-wrap:wrap;gap:10px;font-size:11px}#lines .leg span{overflow:visible}'
     +'#lines .wait{align-items:center;flex-wrap:wrap;color:var(--m)}#lines .wait button{margin-left:auto;background:#3d3a37;color:#fff;border:0;border-radius:6px;padding:3px 9px;font-size:12px}#lines .pg{height:7px;padding:0;background:#403d39;border-radius:4px;overflow:hidden}#hpg{width:0;background:#38c6f4}'
     +'#rev.play #lines,#rev.play #stc,#rev.play #card{display:none!important}'
-    +'#arr>*{filter:drop-shadow(0 .4px .7px #0007);animation:arrIn .28s ease-out both}@keyframes arrIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}#arr>*{transform-origin:center;transform-box:fill-box}'
+    +'#arr>*{filter:drop-shadow(0 .4px .7px #0007)}#arr .main{filter:drop-shadow(0 0 1.1px #38c6f4cc) drop-shadow(0 .4px .7px #0009)}#tmr{top:3px;font-size:13px;padding:3px 9px;opacity:.9;font-variant-numeric:tabular-nums;min-width:62px;text-align:center;isolation:isolate;overflow:hidden}#tmr:not(.go){background:#000c}#tmr::before{content:"";position:absolute;inset:0;z-index:-1;background:#23687f;transform-origin:left;transform:scaleX(var(--s,0));transition:transform .12s linear}#tmr.go::before{opacity:0}'
     +'#tmr{box-shadow:0 3px 12px #0008;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-weight:600;letter-spacing:.2px;border:1px solid #ffffff22;transition:background .25s}#tmr.go{box-shadow:0 3px 14px #5d8a3466}';
   document.head.append(st);
   const t=document.createElement('div');t.id='tmr';t.hidden=true;$('board').append(t);
