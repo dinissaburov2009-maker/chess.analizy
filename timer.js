@@ -62,14 +62,22 @@ function ckSync(){
   if(!G.resign&&c[side]<=0&&!new Chess(top).game_over()){G.resign=side=='w'?'0-1':'1-0';G.flag=side;lvStop();pdraw(false)}
 }
 const ckFmt=ms=>{const s=ms/1000;return s<20?s.toFixed(1):Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
+const CK_ICON='<svg viewBox="0 0 20 20" width="17" height="17"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 10V5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 function ckPaint(){
+  const top=G.fen[G.mv.length],run=G.ck&&!G.resign&&!gameOver(top)?top.split(' ')[1]:'';
   for(const [id,col] of [['pTop',G.fl?'w':'b'],['pBot',G.fl?'b':'w']]){
     const box=$(id);let e=box.querySelector('.ck-t');
     if(!G.ck){if(e)e.remove();continue}
-    if(!e){e=document.createElement('b');e.className='ck-t';box.append(e)}
-    e.textContent=ckFmt(G.ck[col]);e.classList.toggle('low',G.ck[col]<20000);
+    if(!e){e=document.createElement('b');e.innerHTML=CK_ICON+'<span></span>';box.append(e)}
+    const ms=G.ck[col],on=run===col;
+    e.className='ck-t '+col+(on?' on':'')+(ms<20000?' low':'');
+    e.lastChild.textContent=ckFmt(ms);
+    e.querySelector('path').setAttribute('transform','rotate('+(Math.ceil(ms/1000)%4)*90+' 10 10)');
   }
 }
+/* pdraw переписывает строки игроков: сразу возвращаем часы, чтобы они не мигали и доска не прыгала */
+const pdrawBase=pdraw;
+pdraw=function(anim){pdrawBase(anim);if(G&&G.play){ckSync();ckPaint()}};
 /* ---- таймер на доске ---- */
 function tmrPaint(){
   const e=$('tmr');if(!e)return;const fen=G.fen[G.i],ch=chLite(fen);let txt='',done=false,p=0,rest=0;
@@ -508,6 +516,12 @@ let litKey='';
     +'#rev.play #lines,#rev.play #stc,#rev.play #card{display:none!important}'
     +'#arr>*{filter:drop-shadow(0 .4px .7px #0007)}#arr .main{filter:drop-shadow(0 0 1.1px #38c6f4cc) drop-shadow(0 .4px .7px #0009)}#tmr{top:3px;font-size:13px;padding:3px 9px;opacity:.9;font-variant-numeric:tabular-nums;min-width:62px;text-align:center;isolation:isolate;overflow:hidden}#tmr:not(.go){background:#000c}#tmr::before{content:"";position:absolute;inset:0;z-index:-1;background:#23687f;transform-origin:left;transform:scaleX(var(--s,0));transition:transform .12s linear}#tmr.go::before{opacity:0}'
     +'#tmr{box-shadow:0 3px 12px #0008;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-weight:600;letter-spacing:.2px;border:1px solid #ffffff22;transition:background .25s}#tmr.go{box-shadow:0 3px 14px #5d8a3466}';
+  st.textContent+='#rev.play .pl{height:42px;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}.pl small{overflow:hidden;text-overflow:ellipsis;min-width:0}'
+    +'.pl .ck-t{margin-left:auto;flex:none;display:flex;align-items:center;justify-content:space-between;width:118px;height:36px;box-sizing:border-box;padding:0 10px;border-radius:4px;font:700 22px system-ui,sans-serif;font-variant-numeric:tabular-nums}'
+    +'.ck-t span{margin-left:auto}.ck-t svg{visibility:hidden}.ck-t.on svg{visibility:visible}'
+    +'.pl .ck-t.w{background:#989795;color:#525150}.pl .ck-t.w.on{background:#fff;color:#262421}.pl .ck-t.b{background:#262421;color:#8b8987}.pl .ck-t.b.on{color:#fff}'
+    +'.pl .ck-t.low{background:#6b2f2b;color:#d9b8b6}.pl .ck-t.low.on{background:#b33430;color:#fff}'
+    +'#rev.play #lines{height:150px;overflow-y:auto;box-sizing:border-box}#rev.play #lines:empty{display:none}#rev.play #card{min-height:108px;box-sizing:border-box}';
   document.head.append(st);
   const t=document.createElement('div');t.id='tmr';t.hidden=true;$('board').append(t);
   const card=document.createElement('div');card.className='card';
