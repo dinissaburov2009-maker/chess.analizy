@@ -384,6 +384,46 @@ const OPX={
  "d4 Nf6 c4 g6 f3 d5 cxd5 Nxd5 e4 Nb6 Nc3 Bg7 Be3 O-O Qd2 e5 d5 c6"
 ]
 };
+/* доп. ветки: частые отклонения соперника */
+OPX["Испанская партия (Руй Лопес)"].push(
+ "e4 e5 Nf3 Nc6 Bb5 Bc5 c3 Nf6 O-O O-O d4 Bb6",
+ "e4 e5 Nf3 Nc6 Bb5 d6 d4 Bd7 Nc3 Nf6 O-O Be7 Re1",
+ "e4 e5 Nf3 Nc6 Bb5 f5 Nc3 fxe4 Nxe4 d5 Nxe5 dxe4 Nxc6 Qg5 Qe2 Nf6 f4",
+ "e4 e5 Nf3 Nc6 Bb5 g6 c3 a6 Ba4 d6 d4 Bd7",
+ "e4 e5 Nf3 Nc6 Bb5 Nd4 Nxd4 exd4 O-O c6 Bc4 Nf6 Re1 d6",
+ "e4 e5 Nf3 Nc6 Bb5 Nge7 O-O g6 c3 Bg7 d4 exd4 cxd4",
+ "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Bc5 c3 b5 Bb3 d6 d4 Bb6",
+ "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 b5 Bb3 Na5 O-O d6 d4 Nxb3 axb3 f6");
+OPX["Лондонская система"].push(
+ "d4 d5 Bf4 Bf5 e3 e6 c4 c6 Nc3",
+ "d4 d5 Bf4 Nc6 e3 Bf5 Nf3 e6 c4",
+ "d4 d5 Bf4 e6 e3 Bd6 Bg3 Nf6 Nf3 O-O Bd3 c5 c3",
+ "d4 Nf6 Bf4 d6 Nf3 g6 e3 Bg7 h3 O-O Be2",
+ "d4 d6 Nf3 g6 Bf4 Bg7 e3 Nd7 h3",
+ "d4 c5 e3 cxd4 exd4 d5 Nf3 Nc6 c3 Bf5 Bd3",
+ "d4 f5 Bf4 Nf6 e3 e6 Nf3 d5 Bd3",
+ "d4 e6 Bf4 f5 e3 Nf6 Nf3 Be7 h3");
+OPX["Сицилианская: Дракон"].push(
+ "e4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 d3 d6 Be3 Nf6",
+ "e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6",
+ "e4 c5 d4 cxd4 c3 Nf6 e5 Nd5",
+ "e4 c5 Bc4 d6 Nf3 Nf6 d3 g6 O-O Bg7",
+ "e4 c5 f4 g6 Nf3 Bg7 Bc4 Nc6 d3 e6",
+ "e4 c5 Nf3 d6 Bb5 Bd7 Bxd7 Qxd7 O-O Nc6 c3 Nf6",
+ "e4 c5 Nf3 d6 c3 Nf6 Be2 g6 O-O Bg7",
+ "e4 c5 Nf3 d6 Bc4 Nf6 d3 g6",
+ "e4 c5 Nf3 d6 d4 cxd4 Qxd4 Nc6 Bb5 Bd7");
+OPX["Защита Каро-Канн"].push(
+ "e4 c6 Nf3 d5 Nc3 Bg4 h3 Bxf3 Qxf3 e6",
+ "e4 c6 d4 d5 e5 Bf5 Nc3 e6 g4 Bg6 Nge2 c5",
+ "e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 e6 Nf3 Be7",
+ "e4 c6 d4 d5 f3 e6 Nc3 Bb4",
+ "e4 c6 c4 d5 exd5 cxd5 cxd5 Nf6 Nc3 Nxd5",
+ "e4 c6 d3 d5 Nd2 e5 Ngf3 Bd6 g3 Nf6",
+ "e4 c6 d4 d5 Nd2 dxe4 Nxe4 Bf5 Ng3 Bg6 Bc4 e6",
+ "e4 c6 Bc4 d5 exd5 cxd5 Bb3 Nf6",
+ "e4 c6 f4 d5 e5 Bf5 Nf3 e6 Be2 c5");
+const P4=/Испанская|Лондонская|Каро|Дракон/;
 const posKey=f=>f.split(' ').slice(0,3).join(' '),opMaps=new Map();
 const sn=s=>s.replace(/[+#]/g,'');
 function opMap(o){ // позиция → ход дебюта (первая встреченная ветка, главная линия — первой); m.all — все ходы всех веток
@@ -534,3 +574,26 @@ let litKey='';
   $('opond').onchange=()=>{PC.ponder=$('opond').checked;savePC();if(!PC.ponder&&G&&G.play)lvSync()};
   paint();
 })();
+
+/* ---- план дебюта после отклонения соперника ---- */
+ideaSet=function(g,i){
+  const o=lineFor(g.me);if(i>50||!o||!o.ix||!o.ix.length)return null;
+  const t=opTrack(o,g.mv.slice(0,i).map(m=>sn(m.san)));
+  if(t.dev>=0&&t.dev<8&&(!P4.test(o.n)||(t.dev%2?'b':'w')===g.me))return null;
+  return new Set(o.ix);
+};
+/* чистый Stockfish: идея дебюта выходит вперёд, только если хуже лучшего не больше чем на 0.20 */
+const lvShowPlain=lvShow;
+lvShow=function(id,fen,lines,elo,tsc){
+  try{
+    const o=G&&G.play&&G.fen[G.i]===fen&&G.i<=40&&PC.eng=='sf'&&fen.split(' ')[1]===G.me&&lineFor(G.me);
+    const l=lines.filter(Boolean),ide=o&&P4.test(o.n)&&ideaSet(G,G.i);
+    if(ide&&l.length>1){
+      const tw=G.me=='w'?1:-1,top=l[0].sc;
+      const j=l.findIndex(x=>{const u=x.pv[0],m=new Chess(fen).move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});
+        return m&&tw*(top-x.sc)<=20&&ide.has(m.piece.toUpperCase()+m.to)});
+      if(j>=0){l[j].idea=true;if(tsc==null)tsc=top;lines=[l[j],...l.filter((_,k)=>k!==j)]}
+    }
+  }catch(e){}
+  return lvShowPlain(id,fen,lines,elo,tsc);
+};
