@@ -1183,7 +1183,7 @@ async function maHint(id,fen,L,tw,g){ // подсказки: ходы, кото�
     if(ps&&u===ps.u&&x.loss<=110){const k=kb*(ps.fl?1:.5);w=w*(1+k)+.06*k;x.fromPlan=true} // продолжение плана
     if(PC.eng=='hyb'&&x.loss<=60&&mu(x)<.8)w*=1.25; // ход из «сильной стороны» замечается охотнее
     x.w=w;x.doubt=doubt}
-  if(isAm()){const s=pool.find(x=>x.mp>=.04&&amSac(fen,x,tw));if(s&&jit(fen+g.seed+'sac')<.7)s.w=Math.max(...pool.map(x=>x.w))*2+.1}
+  if(isAm()){const s=pool.find(x=>x.mp>=.1&&amSac(fen,x,tw));if(s&&jit(fen+g.seed+'sac')<.7)s.w=Math.max(...pool.map(x=>x.w))*2+.1}
   pool.sort((a,b)=>b.w-a.w);
   { // близкие по силе и весу кандидаты: мягкий выбор, стабильный внутри партии и разный между партиями
     const low=Math.min(...pool.map(x=>x.loss)),c=pool.slice(0,3).filter(x=>x.loss-low<=25&&x.w>0&&x.w>=pool[0].w*.45);
@@ -1200,7 +1200,8 @@ async function maHint(id,fen,L,tw,g){ // подсказки: ходы, кото�
 const isAm=()=>preOn(PRE[0]);
 const amSac=(fen,x,tw)=>{try{return x.loss<=40&&tw*x.sc>=-50&&isSac(fen,x.pv[0],2)}catch(e){return false}}; // только корректная жертва
 function amMul(fen,u,ev){ // ev — оценка с нашей стороны; меньше 1 — надёжнее, больше 1 — слабее
-  if(ev>=150)return jit(fen+u+'conv')<.2?1:.65; // перевес: доводим уверенно, но изредка человек упускает
+  if(ev>=150){const k=Math.min(1,(ev-150)/350); // перевес: собранность растёт плавно, изредка человек расслабляется
+    return jit(fen+u+'conv')<.25?1.2:1-.25*k}
   if(ev<=-80)return 1.3; // защита
   let m=null;try{m=new Chess(fen).move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'})}catch(e){}
   return m&&(m.captured||/[+#]/.test(m.san)||m.promotion)?.55:1.15}
@@ -1217,13 +1218,13 @@ async function maiaMove(fen,g,i,ok){ // ход соперника
   await lvSearch(fen,'go movetime '+ms,S.info);clearTimeout(to);if(!ok())return null;
   const L=S.lines.filter(Boolean).sort((a,b)=>tw*(b.sc-a.sc));if(!L.length)return null;
   if(pieces<=6&&isAm()){const b=tw*L[0].sc;
-    if(b<20000&&jit(fen+g.seed+'end')<.4){ // иногда ход «как человек», но результат не выпускаем; мат не упускаем
-      const ok2=L.filter(x=>{const v=tw*x.sc;return b>=300?v>=300&&b-v<=150:b-v<=40}).map(x=>({uci:x.pv[0],p:(r.moves.find(m=>m.uci===x.pv[0])||{p:0}).p}));
+    if(b<20000&&jit(fen+g.seed+'end')<.75){ // иногда ход «как человек», но результат не выпускаем; мат не упускаем
+      const ok2=L.filter(x=>{const v=tw*x.sc;return b>=300?v>=200&&b-v<=250:b-v<=70}).map(x=>({uci:x.pv[0],p:(r.moves.find(m=>m.uci===x.pv[0])||{p:0}).p}));
       if(ok2.some(x=>x.p>0))return Maia.pick(ok2,{temp:T})}
     return L[0].pv[0]}
   if(pieces<=6)return L[0].pv[0]; // в эндшпиле Maia слабее — играет Stockfish
   if(isAm()){L.forEach(x=>x.loss=tw*(L[0].sc-x.sc));
-    const s=L.find(x=>amSac(fen,x,tw)&&r.moves.some(m=>m.uci===x.pv[0]&&m.p>=.04));if(s&&jit(fen+g.seed+'sac')<.7)return s.pv[0]}
+    const s=L.find(x=>amSac(fen,x,tw)&&r.moves.some(m=>m.uci===x.pv[0]&&m.p>=.1));if(s&&jit(fen+g.seed+'sac')<.7)return s.pv[0]}
   const pm=new Map(r.moves.map(m=>[m.uci,m.p])),pool=L.filter(x=>tw*(L[0].sc-x.sc)<=PC.mh*(isAm()?amMul(fen,x.pv[0],tw*L[0].sc):1)).map(x=>({uci:x.pv[0],p:pm.get(x.pv[0])||0})).sort((a,b)=>b.p-a.p);
   return pool.some(x=>x.p>0)?Maia.pick(pool,{temp:T}):L[0].pv[0]}
 /* Сильная сторона любителя: в своей теме порог ошибки строже (находит ходы надёжно и быстро), в остальном чуть мягче */

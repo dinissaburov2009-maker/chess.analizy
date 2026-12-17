@@ -472,31 +472,31 @@ OPX["Защита Каро-Канн"].push(
  "e4 c6 Bc4 d5 exd5 cxd5 Bb3 Nf6",
  "e4 c6 f4 d5 e5 Bf5 Nf3 e6 Be2 c5");
 const P4=/Испанская|Лондонская|Каро|Дракон/;
-const posKey=f=>f.split(' ').slice(0,3).join(' '),opMaps=new Map();
+const opPosKey=f=>f.split(' ').slice(0,3).join(' '),opMaps=new Map();
 const sn=s=>s.replace(/[+#]/g,'');
 function opMap(o){ // позиция → ход дебюта (первая встреченная ветка, главная линия — первой); m.all — все ходы всех веток
   let m=opMaps.get(o);if(m)return m;m=new Map();m.all=new Map();
   for(const l of [o.l,...(OPX[o.n]||[]).map(s=>s.split(' '))]){const c=new Chess();
-    for(const san of l){const k=posKey(c.fen()),mv=c.move(san,{sloppy:true});if(!mv)break;const s=sn(mv.san);
+    for(const san of l){const k=opPosKey(c.fen()),mv=c.move(san,{sloppy:true});if(!mv)break;const s=sn(mv.san);
       if(!m.has(k))m.set(k,s);let a=m.all.get(k);if(!a)m.all.set(k,a=new Set());a.add(s)}}
   opMaps.set(o,m);return m;
 }
 function opTrack(o,h){ // h — сыгранные ходы (SAN без +/#). dev — индекс первого хода вне всех веток (или -1), exp — ход дебюта вместо него, next — следующий ход линии, done — линия/ветка закончилась
   const m=opMap(o),c=new Chess();
   for(let j=0;j<h.length;j++){
-    const k=posKey(c.fen()),s=m.all.get(k);
+    const k=opPosKey(c.fen()),s=m.all.get(k);
     if(!s)return{dev:-1,exp:null,next:null,done:true}; // теория кончилась, дальше свободная игра
     const mv=c.move(h[j],{sloppy:true});
     if(!mv||!s.has(sn(mv.san)))return{dev:j,exp:m.get(k)||null,next:null,done:false};
   }
-  const nx=m.get(posKey(c.fen()))||null;return{dev:-1,exp:null,next:nx,done:!nx};
+  const nx=m.get(opPosKey(c.fen()))||null;return{dev:-1,exp:null,next:nx,done:!nx};
 }
 const bookMain=bookMove;
 bookMove=function(s,i){
   const a=bookMain(s,i);if(a)return a;
   const o=lineFor(s);if(!o)return null;
   const ch=new Chess(G.fen[i]);if(ch.turn()!=s)return null;
-  const san=opMap(o).get(posKey(G.fen[i]));return san?ch.move(san,{sloppy:true}):null;
+  const san=opMap(o).get(opPosKey(G.fen[i]));return san?ch.move(san,{sloppy:true}):null;
 };
 /* ---- названный ход горит голубым ---- */
 let _gf='',_go=false;
