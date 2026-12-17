@@ -6,11 +6,25 @@ const tcNow=()=>TCS[PC.tc]||TCS['0'];
 
 const planned=(i,u,ln)=>!!(ln.fromPlan||(G.plan&&G.plan.at===i&&G.plan.u&&G.plan.u[0]===u)); // ход продолжает задуманный план (G.plan={at:индекс позиции,u:[uci,…]})
 const cpc=v=>Math.max(-1000,Math.min(1000,v||0));
+/* Манера игры по уровню: любитель нервный и неровный, часто тратит время зря и паникует в конце;
+   клубный игрок ровнее; сильный игрок и мастер быстрее на очевидном, держат темп и распределяют часы. */
+const PROF_A=[1000,1400,1800,2200,2800],PROF={
+  sig:[.22,.17,.13,.1,.08],  // случайный разброс времени
+  sm:[.2,.3,.4,.5,.55],      // насколько ход тянется к времени предыдущего
+  dst:[2.2,1.6,1,.7,.5],     // частота «зависаний»
+  sur:[1.5,1.25,1,.8,.6],    // пауза после неожиданного хода соперника
+  cap:[1.5,1.25,1,.85,.75],  // потолок паузы относительно остатка на часах
+  pan:[1.3,1.15,1,.9,.8],    // резкость ускорения в последней минуте (больше — ходит быстрее и хаотичнее)
+  obv:[1.25,1.1,1,.85,.7],   // очевидные ходы: взятие в ответ, шах, единственный ход
+  bk:[1.8,1.4,1,.8,.6]};     // теория: ход «из головы»
+function prof(lv){const a=PROF_A;let k=1;while(k<a.length-1&&lv>a[k])k++;const f=Math.max(0,Math.min(1,(lv-a[k-1])/(a[k]-a[k-1]))),o={};
+  for(const key in PROF)o[key]=PROF[key][k-1]+(PROF[key][k]-PROF[key][k-1])*f;return o}
 function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» над ходом
-  const [,base,inc,ctl]=tcNow(),u=ln.pv[0],ch=new Chess(fen),n=ch.moves().length,
+  const [,base,inc,ctl]=tcNow(),u=ln.pv[0],ch=new Chess(fen),ch0=new Chess(fen),n=ch.moves().length,
     m=ch.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});
   if(!m)return 3;
-  if(bookHas(i,m.san))return .3; // теория: ход «из головы», без статистики
+  const P=prof(elo===0?2800:(elo||1600));
+  if(bookHas(i,m.san))return Math.max(.12,.3*P.bk*(.7+.6*jit(fen+u+'bk'+(G.seed||'')+i))); // теория: ход «из головы», без статистики
   const left=base&&G.ck?G.ck[m.color]/1000:0,thr=Math.max(25,base*.2),low=base&&left<Math.max(15,base*.15),
     rush=base&&G.ck?Math.max(0,Math.min(1,left/thr)):1, // 1 — времени вдоволь, к 0 — цейтнот
     jt=jit(fen+u+(G.seed||'')),last=G.mv[i-1],recap=!!(last&&last.captured&&m.captured&&last.to==m.to),pl=planned(i,u,ln);
@@ -34,10 +48,41 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
     if(jt>.87&&!low&&(ln.doubt||hardMid))t*=2+.8*jit(fen+'tail'+(G.seed||'')); // человеческая развилка: редкая долгая пауза
     else if(jt<.35&&!ln.doubt&&!/\+/.test(m.san)&&!(gap>=150))t*=.72; // «поток»: спокойные ходы сериями
   }
+  { // «живой» слой: нормальный шум, память партии, сюрпризы, шахи, редкие провалы внимания (всё стабильно для позиции)
+    const sd=G.seed||'',a=Math.max(.001,jit(fen+u+'z1'+sd+i)),z=Math.sqrt(-2*Math.log(a))*Math.cos(6.2832*jit(fen+u+'z2'+sd+i)),
+      lv=elo||1600,sig=P.sig*(fromStat?.6:1),pt=G.tt&&G.tt[i-2],
+      lu=last?last.from+last.to+(last.promotion||''):'',pr=G.R[i-1],
+      surprise=!!(lu&&pr&&pr.l&&pr.l.length>=2&&!pr.l.some(x=>x.pv&&x.pv[0]===lu)); // соперник сыграл не то, что ждали
+    if(!pl&&!recap)t*=Math.exp(sig*Math.max(-1.6,Math.min(1.6,z)));
+    if(pt!=null&&!pl&&!recap&&!(ln.doubt&&n>18)){t=t*(1-P.sm)+pt*P.sm;t=Math.max(pt/2.5,Math.min(pt*2.5,t))} // темп партии: соседние ходы похожи по времени, резкие скачки только на развилках
+    if(surprise&&!pl&&!low)t+=(ctl=='bullet'?.5:ctl=='blitz'?1.5:3.5)*(.6+jt)*P.sur; // неожиданный ход соперника: надо перестроиться
+    if(PC.eng=='hyb'&&!pl){const st=PC.style,pcs=fen.split(' ')[0].replace(/[^a-zA-Z]/g,'').length; // сильная сторона: в ней думает быстрее
+      if((st=='tact'&&(m.captured||/[+#]/.test(m.san)))||(st=='end'&&pcs<=12)||(st=='opn'&&(+fen.split(' ')[5])<=12))t*=.8}
+    if(recap||n<=2)t*=P.obv; // очевидный ход: мастер делает его мгновенно, любитель сверяется
+    if(!recap&&ch0.in_check())t*=.65; // шах: варианты ограничены
+    if(!pl&&!recap&&!low&&ctl!='bullet'&&n>8&&(ln.doubt||n>24)&&jit(fen+'dst'+sd)<(ctl=='blitz'?.012:.025)*P.dst)t=Math.max(t,(ctl=='blitz'?5:10)+(ctl=='blitz'?5:15)*jit(fen+'dst2'+sd)); // отвлёкся или завис
+  }
+  // подсказки: над жертвой и трудным единственным ходом человек думает дольше (не в цейтноте и не всегда)
+  if(k===0&&lines&&lines.length&&!pl&&!recap&&!low&&ctl!='bullet'&&!/#/.test(m.san)){
+    const sac=isSac(fen,u,2),only=!m.captured&&!/[+#]/.test(m.san)&&gap!=null&&gap>=150&&num>8;
+    if(sac||only){const r=jit(fen+u+'hard'+(G.seed||'')),q=ctl=='blitz'?.45:1;
+      if(r>.2){ // в 20% случаев ход «виден сразу»
+        const think=((sac?7:5)+(sac?11:8)*jit(fen+u+'hard2'+(G.seed||'')))*q*(ln.mp>=.6?.5:1);
+        t=Math.max(t,think)}}
+  }
   t*=G.moodSpd||1;
+  if(base&&G.ck){ // часы: честная доля времени на ход, сравнение с часами соперника, последняя минута
+    const mn=+fen.split(' ')[5]||1,exp=Math.max(14,44-mn),opp=G.ck[m.color=='w'?'b':'w']/1000,
+      fair=left/exp+inc*.8,adv=Math.max(.4,Math.min(2.5,left/Math.max(1,opp))),sd2=G.seed||'';
+    if(!pl&&!recap&&!low)t*=.85+.15*adv; // времени больше, чем у соперника, — думаем спокойнее; меньше — торопимся
+    t=Math.min(t,fair*(3.2+2.2*jt)*P.cap+.5); // самая долгая пауза — несколько «честных долей» остатка, не больше
+    if(left<60){const q=Math.max(0,left)/60;t*=.3+.7*Math.pow(q,P.pan); // последняя минута: чем меньше времени, тем быстрее
+      if(left<20&&!(ln.doubt&&jt>.8))t=Math.min(t,.15+.9*jit(fen+u+'lm'+sd2+i)+left/30+inc*.4); // почти мгновенные ходы, редкая заминка на развилке
+      if(left<8)t=Math.min(t,.12+.5*jt+inc*.3)}}
   if(base)t=Math.min(t,left/(10+10*(1-rush))+inc*.7);
   if(m.promotion)t=Math.min(t,1);
-  return Math.max(.3,Math.min(40,t));
+  t=Math.max(base&&G.ck&&left<20?.1:ctl=='bullet'?.15:.3,Math.min(40,t));if(!G.tt)G.tt={};if(k===0||G.tt[i]==null)G.tt[i]=t;
+  return t;
 }
 function botMs(i,fen,u,t0){ // пауза бота перед ходом
   if(PC.wait===false){G.botEnd=0;return 0}
@@ -59,7 +104,9 @@ function ckSync(){
     c.top=top;
   }
   const side=top.split(' ')[1];
-  if(!G.resign&&c[side]<=0&&!new Chess(top).game_over()){G.resign=side=='w'?'0-1':'1-0';G.flag=side;lvStop();pdraw(false)}
+  if(!G.resign&&c[side]<=0&&!new Chess(top).game_over()){const win=side=='w'?'b':'w';
+    if(lacksMate(top,win)){G.resign='1/2-1/2';G.why='Время вышло, но у соперника недостаточно материала для мата — ничья'}else{G.resign=win=='w'?'1-0':'0-1';G.why='Время вышло'}
+    G.flag=side;lvStop();pdraw(false);showEnd(endState())}
 }
 const ckFmt=ms=>{const s=ms/1000;return s<20?s.toFixed(1):Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
 const CK_ICON='<svg viewBox="0 0 20 20" width="17" height="17"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 10V5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
