@@ -203,7 +203,7 @@ textarea:focus,select:focus,input[type=text]:focus{outline:none;border-color:var
 <header><b>Chess Analyzer</b><button class="hb" id="thm">Тема доски</button><button class="hb" id="snd">Звук</button></header>
 
 <section id="home">
-  <div class="hero"><h1>Шахматы со Stockfish</h1><p>Разбор партий с оценками как на Chess.com и игра против движка: свой дебют, настоящее ограничение силы.</p></div>
+  <div class="hero"><h1>Шахматы со Stockfish</h1><p>Разбор партий с подробными оценками и игра против движка: свой дебют, настоящее ограничение силы.</p></div>
   <div class="tabs" id="mtabs"><button class="on" data-m="an">Разбор партии</button><button data-m="play">Играть</button></div>
   <div id="m-an" class="mp">
   <div class="tabs" id="tabs"><button class="on" data-t="user">По нику</button><button data-t="pgn">PGN</button><button data-t="link">Ссылка</button></div>
@@ -241,7 +241,7 @@ textarea:focus,select:focus,input[type=text]:focus{outline:none;border-color:var
     <div id="s-sidebox"><div class="lb">Ваш цвет</div>
       <div class="seg" id="s-side"><button data-v="w">♔ Белые</button><button data-v="b">♚ Чёрные</button><button data-v="r">🎲 Случайно</button></div></div>
     <div class="card ocfg"><b>Дебюты</b>
-      <small>Выберите заранее свой дебют за оба цвета, они запомнятся. Потом достаточно выбрать цвет: нужный дебют включится сам, фиолетовая стрелка покажет ход.</small>
+      <small>Можно ничего не выбирать: в режиме «Авто» дебют сам подстраивается под ходы соперника из доступных дебютов, фиолетовая стрелка покажет ход. Или выберите свой дебют вручную за каждый цвет.</small>
       <label class="fl2"><span><i class="sqw"></i>Мой за белых</span><select id="ow"></select></label>
       <label class="fl2"><span><i class="sqb"></i>Мой за чёрных</span><select id="ob"></select></label>
       <div id="opv"></div>
@@ -290,7 +290,7 @@ textarea:focus,select:focus,input[type=text]:focus{outline:none;border-color:var
     <div class="card" id="stc"><div id="st"></div><div id="pbw"><div id="pb"></div></div><button class="btn" id="stp" style="margin-top:8px;width:100%">Остановить разбор и показать итог</button></div>
     <div class="card"><svg id="gr" viewBox="0 0 300 64" preserveAspectRatio="none"></svg></div>
     <div class="card" id="sum" hidden></div>
-    <div class="card" id="exp" hidden><b>Экспорт партии</b><select id="xf"><option value="chesscom">PGN · как Chess.com (оценки, часы, комментарии)</option><option value="lichess">PGN · как Lichess (%eval, %clk, NAG, варианты)</option><option value="full">PGN · максимум (всё + лучшие линии)</option><option value="lines">PGN · топ-линии движка на каждом ходу</option><option value="eval">PGN · только %eval (ChessBase, SCID, Arena)</option><option value="nag">PGN · только символы !! ! ?! ? ??</option><option value="clean">PGN · чистый, с заголовками и дебютом</option><option value="json">JSON · все данные хода</option><option value="csv">CSV · таблица ходов</option><option value="fen">FEN · список позиций</option></select><div class="row"><button class="btn" id="xc">Копировать</button><button class="btn" id="xd">Скачать</button></div><div id="xs"></div></div>
+    <div class="card" id="exp" hidden><b>Экспорт партии</b><select id="xf"><option value="chesscom">PGN · полный (оценки, часы, комментарии)</option><option value="lichess">PGN · как Lichess (%eval, %clk, NAG, варианты)</option><option value="full">PGN · максимум (всё + лучшие линии)</option><option value="lines">PGN · топ-линии движка на каждом ходу</option><option value="eval">PGN · только %eval (ChessBase, SCID, Arena)</option><option value="nag">PGN · только символы !! ! ?! ? ??</option><option value="clean">PGN · чистый, с заголовками и дебютом</option><option value="json">JSON · все данные хода</option><option value="csv">CSV · таблица ходов</option><option value="fen">FEN · список позиций</option></select><div class="row"><button class="btn" id="xc">Копировать</button><button class="btn" id="xd">Скачать</button></div><div id="xs"></div></div>
     <div class="card" id="xp" hidden></div>
     <div class="card" id="mvc"><div id="mv"></div></div>
     <button class="btn" id="back">Другая партия</button>
@@ -904,6 +904,15 @@ const OPN=[
 ['Староиндийская защита','b','d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7'],
 ['Защита Нимцовича','b','d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6 a3 Bxc3 bxc3 dxc4 Bxc4 Qc7'],
 ['Защита Грюнфельда','b','d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Be3 Qa5 Qd2 O-O'],
+
+['Алиен-гамбит (против Каро-Канн)','w','e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Qf3+ Kg8 Bc4+ e6'],
+['Гамбит Эванса','w','e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 exd4 O-O d6 cxd4 Bb6'],
+['Датский гамбит','w','e4 e5 d4 exd4 c3 dxc3 Bc4 cxb2 Bxb2 d5 Bxd5 Nf6 Bxf7+ Kxf7 Qxd8 Bb4+ Qd2 Bxd2+ Nxd2'],
+['Сицилианская: атака 6.Bg5','w','e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Be7 Qf3 Qc7 O-O-O Nbd7'],
+['Защита Филидора','b','e4 e5 Nf3 d6 d4 Nf6 Nc3 Nbd7 Bc4 Be7 O-O O-O'],
+['Защита Алёхина','b','e4 Nf6 e5 Nd5 d4 d6 Nf3 Bg4 Be2 e6 O-O Be7'],
+['Голландская защита','b','d4 f5 g3 Nf6 Bg2 e6 Nf3 Be7 O-O O-O c4 d6'],
+['Сицилианская: Свешников','b','e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5'],
 ].map(([n,s,l])=>({n,s,l:l.split(' ').map(x=>x.replace(/[+#]/g,''))}));
 OPN.forEach(o=>bkNx(o.l)); // свои дебюты тоже считаются теорией, даже если база Lichess не загрузилась
 /* Типовые идеи миттельшпиля для каждого дебюта: «Фигура+поле» — ход этой фигуры на это поле (P — пешка, N, B, R, Q, K). */
@@ -931,14 +940,41 @@ const OPI={
 'Славянская защита':'Bf5 Pe6 Pb5 Pc5 Bb4 Nd7 Bg4 Pe5',
 'Староиндийская защита':'Pe5 Pf5 Pf4 Pg5 Nh5 Nc6 Pc6 Ne8 Na6',
 'Защита Нимцовича':'Pc5 Pd5 Pb6 Bb7 Ne4 Pf5 Pe5 Re8 Nc6 Qc7',
-'Защита Грюнфельда':'Pc5 Qa5 Bg4 Nc6 Rd8 Pe6 Pb6 Nb6'};
+'Защита Грюнфельда':'Pc5 Qa5 Bg4 Nc6 Rd8 Pe6 Pb6 Nb6',
+'Алиен-гамбит (против Каро-Канн)':'Bd3 Qh5 Bxe6 Ne5 Rf1 Pf4 Qe2',
+'Гамбит Эванса':'Ba3 Pe5 Qb3 Nbd2 Bb2 Ng5 Rb1',
+'Датский гамбит':'Nf3 Nc3 Pe5 Qd2 O-O Rd1 Bb5',
+'Сицилианская: атака 6.Bg5':'Pe5 Pg4 Bxf6 Nb3 Kb1 Bd3 Rhe1',
+'Защита Филидора':'Pc6 Pb5 Nc5 Pe4 Pd5 Re8 Bf8',
+'Защита Алёхина':'Pc5 Nc6 Pf5 Pe6 Nb6 Bxf3 Qd7',
+'Голландская защита':'Qe8 Qh5 Pc6 Pe5 Ne4 Nc6 Kh8 Pd5',
+'Сицилианская: Свешников':'Pb5 Nd5 Pf5 Bg5 Nd4 Be6 Rc8'};
 OPN.forEach(o=>{o.ix=(OPI[o.n]||'').split(' ').filter(Boolean)});
 const PC=Object.assign({mode:'eng',side:'w',ow:'',ob:'',assist:true,elo:1600,live:true,eng:'sf',ml:1600,mt:100,mh:80,tc:'0',wait:true,hide:false},(()=>{try{return JSON.parse(localStorage.getItem('ca_pc')||'{}')}catch(e){return{}}})());
 PC.mode='two'; // соперник сам не ходит: обе стороны двигаете вы
 if(!PC.am){Object.assign(PC,{eng:'hyb',ml:1500,mt:110,mh:140,am:1,pb:PC.rating!=null?PC.pb:1500});if(!PC.style)PC.style='tact'} // «Любитель» — основной уровень по умолчанию
 if(!PC.style)PC.style='tact';
 const savePC=()=>{try{localStorage.setItem('ca_pc',JSON.stringify(PC))}catch(e){}};
-const opOf=s=>{const v=s=='w'?PC.ow:PC.ob,o=v===''||v==null?null:OPN[+v];return o&&o.s==s?o:null};
+if(!PC.ao1){PC.ao1=1;if(PC.ow===''||PC.ow==null)PC.ow='auto';if(PC.ob===''||PC.ob==null)PC.ob='auto';savePC()} // по умолчанию дебют выбирается сам
+const opOf=s=>{const v=s=='w'?PC.ow:PC.ob;if(v==='auto')return autoOp(s);const o=v===''||v==null?null:OPN[+v];return o&&o.s==s?o:null};
+/* Авто-дебют: из всех дебютов цвета s берём те, что совпадают с ходами партии (и наши, и соперника).
+   Если соперник свернул с текущего дебюта — сами переключаемся на другой, где такой ход есть.
+   Приоритет: дебют, в котором ещё есть ходы теории, и у которого больше разработанных веток. */
+function autoOp(s){
+  if(!G||!s||typeof opTrack!='function')return null;
+  const h=G.mv.slice(0,G.i).map(m=>m.san.replace(/[+#]/g,'')),key=s+'|'+h.join(' ');
+  G.ao=G.ao||{};G.aoc=G.aoc||{};
+  if(key in G.aoc)return G.aoc[key];
+  const hs=h.join(' '),nBr=o=>{const L=[o.l.join(' '),...((typeof OPX!='undefined'&&OPX[o.n])||[])];return L.filter(x=>(x+' ').startsWith(hs?hs+' ':'')).length};
+  let best=null,bs=-1,keep=null;
+  for(const o of OPN){if(o.s!=s)continue;
+    const t=opTrack(o,h);if(t.dev>=0)continue; // соперник или мы ушли из этого дебюта
+    const sc=(t.next?1000:0)+nBr(o)*10-OPN.indexOf(o)*.01;
+    if(G.ao[s]===o&&t.next)keep=o; // уже ведём этот дебют и в нём ещё есть теория — не прыгаем
+    if(sc>bs){bs=sc;best=o}}
+  const r=keep||best;if(r)G.ao[s]=r;
+  if(Object.keys(G.aoc).length>200)G.aoc={};
+  return G.aoc[key]=r||null}
 const effLine=(s,me,eng)=>s==me?opOf(s):(eng&&PC.assist&&me?opOf(me):null); // чужой стороне линия нужна только сопернику-движку
 const ply=k=>((k>>1)+1)+(k%2?'…':'.');
 const fmtLine=m=>m.map((x,j)=>(j%2?'':((j>>1)+1)+'.')+x).join(' ');
@@ -1322,6 +1358,24 @@ function hardSec(i,fen,ln,k,lines,elo){ // сколько секунд игро�
   return Math.max(.4,Math.min(40,t*mul*efac(elo)*(.55+1.3*jit(fen+u)**2)));
 }
 const lnVis=x=>!PC.hide||x.dl==null||Date.now()-G.hT0>=x.dl;
+/* Премув: пока ходит соперник, смотрим заготовленные ответы (PND) на его вероятные ходы.
+   Если наш лучший ответ один и тот же на все — его можно играть заранее без риска.
+   Цвет: бирюзовый — безопасно, жёлтый — размен, красный — есть риск/жертва. */
+function premoveInfo(){
+  if(!G||!G.play||G.resign)return null;
+  const i=G.i,fen=G.fen[i],ch=new Chess(fen);if(ch.game_over()||ch.turn()===G.me)return null;
+  const sg=G.me=='w'?1:-1,rs=[];
+  for(const m of ch.moves({verbose:true})){ch.move(m);const f2=ch.fen(),e=PND.get(f2);ch.undo();
+    if(e&&e.full&&e.lines[0])rs.push({f2,l:e.lines.filter(Boolean)})}
+  if(rs.length<2)return null; // мало вариантов соперника посчитано — не уверены
+  const u=rs[0].l[0].pv[0];let risk=false,trade=false,san='';
+  for(const r of rs){
+    const x=r.l.find(y=>y.pv[0]===u);
+    if(!x||(r.l[0].sc-x.sc)*sg>40)return null; // на какой-то ответ соперника этот ход слабее — премув рискован
+    const c=new Chess(r.f2),m=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});if(!m)return null;
+    if(!san)san=m.san;
+    if(isSac(r.f2,u,2))risk=true;else if(m.captured&&V[m.captured]>=V[m.piece])trade=true}
+  return{u,san,kind:risk?'risk':trade?'trade':'safe',n:rs.length}}
 function hintParts(){ // стрелки и список подсказок: теория сразу, ходы движка по мере того, как их «нашёл бы» игрок
   const {i,fen}=G,ch=new Chess(fen[i]),over=ch.game_over()||!!G.resign,r=hint?G.R[i]:null,ok=hint&&sideOk()&&!over;
   let ar='',L='';
@@ -1331,7 +1385,12 @@ function hintParts(){ // стрелки и список подсказок: те
   if(om)ar+=arrow(om.from+om.to,'#b36ae2');else if(bk[0])ar+=arrow(bk[0].u,'#b36ae2');
   if(!hint)L='<span style="color:var(--m)">Нажми «Подсказки», чтобы видеть ходы за ваш цвет</span>';
   else if(over)L='';
-  else if(!sideOk())L='<span style="color:var(--m)">Ход соперника — подсказки скрыты</span>';
+  else if(!sideOk()){
+    const pm=premoveInfo();
+    if(pm){const col={safe:'#2ec4b6',trade:'#ffd43b',risk:'#e5484d'}[pm.kind],tx={safe:'можно ходить заранее — без риска',trade:'размен — можно ходить заранее',risk:'есть риск — лучше дождаться хода'}[pm.kind];
+      ar+=arrow(pm.u,col);
+      L='<div><b style="background:'+col+';color:#000">Премув</b><span>'+esc(pm.san)+' · '+tx+' <small>(проверено ответов: '+pm.n+')</small></span></div>'}
+    else L='<span style="color:var(--m)">Ход соперника — безопасного премува нет</span>'}
   else{
     if(om)L+='<div><b style="color:#b36ae2">Дебют</b><span>'+om.san+'</span></div>';
     (om?[]:bk).forEach(b=>{L+='<div><b style="background:#a88865;color:#fff">Т</b><span>'+esc(b.san)+(b.nm?' · '+esc(b.nm):'')+'</span></div>'});
@@ -1345,6 +1404,7 @@ function hintParts(){ // стрелки и список подсказок: те
   return{ar,L};
 }
 function hintTick(){ // раз в полсекунды открываем ходы, до которых игрок «дошёл» по времени
+  if(G&&G.play&&hint&&!PS.promo&&!sideOk()){const p=hintParts(),k=p.ar+p.L;if(G.pmk!==k){G.pmk=k;$('arr').innerHTML=p.ar;$('lines').innerHTML=p.L}return}
   if(!G||!G.play||!hint||PS.promo||!sideOk())return;const r=G.R[G.i];if(!r||!r.l)return;
   const n=r.l.filter(lnVis).length;if(n===r.l.length&&G.hn===n)return;G.hn=n;
   const p=hintParts();$('arr').innerHTML=p.ar;$('lines').innerHTML=p.L}
@@ -1444,7 +1504,7 @@ function bookMove(s,i){ // следующий ход линии для стор�
 function opCard(){
   const h=G.mv.slice(0,G.i).map(m=>m.san.replace(/[+#]/g,'')),rows=[];
   for(const s of ['w','b']){const o=lineFor(s);if(!o)continue;
-    const eng=G.mode=='eng',mine=s==G.me,who=mine?'Ваш дебют':'Дебют движка',sub=mine?'':' (по линии вашего дебюта)',
+    const eng=G.mode=='eng',mine=s==G.me,who=mine?(PC[s=='w'?'ow':'ob']==='auto'?'Ваш дебют (авто)':'Ваш дебют'):'Дебют движка',sub=mine?'':' (по линии вашего дебюта)',
       t=opTrack(o,h),onMain=h.every((x,j)=>j>=o.l.length||x==o.l[j]);let col,txt; // opTrack учитывает все ветки OPX, как и bookMove
     if(t.dev>=0){col='#f7c631';txt='вне линии: на ходу '+ply(t.dev)+' сыграно '+h[t.dev]+(t.exp?' вместо '+t.exp:'')}
     else if(t.done){col='#81b64c';txt='линия пройдена полностью ✓'}
@@ -1531,7 +1591,7 @@ function showEnd(e){
   const win=e.res=='1-0'?'w':e.res=='0-1'?'b':null,mine=win?win==G.me:null,
     title=win==null?'🤝 Ничья':mine?'🏆 Вы победили!':'Вы проиграли',side=win?'Победа '+(win=='w'?'белых':'чёрных')+' · ':'';
   const d=endBox('<div style="font-size:22px;font-weight:800">'+title+'</div><div style="color:var(--m);margin:4px 0 14px">'+side+esc(e.why)+'</div>'
-    +'<div id="em-e"><div class="lb" style="margin:0 0 8px">Изменение Эло на Chess.com</div>'
+    +'<div id="em-e"><div class="lb" style="margin:0 0 8px">Изменение Эло</div>'
     +'<div style="display:flex;gap:6px;justify-content:center;align-items:center"><button class="chip" data-s="+">+</button><button class="chip" data-s="−">−</button>'
     +'<input id="em-n" inputmode="numeric" maxlength="3" placeholder="напр. 8" style="width:90px;text-align:center;background:var(--p2);border:1px solid var(--line);border-radius:8px;padding:8px"></div>'
     +'<div class="chips" id="em-q" style="justify-content:center;margin:8px 0">'+[3,5,8,10,12,15].map(v=>'<button class="chip" data-q="'+v+'">'+v+'</button>').join('')+'</div>'
@@ -1617,9 +1677,10 @@ const segOn=(id,v)=>document.querySelectorAll('#'+id+' button').forEach(b=>b.cla
 function opPreview(){
   if(PC.side=='r')return '<small>Дебют включится после того, как выпадет цвет.</small>';
   const o=opOf(PC.side),c=PC.side=='w'?'белых':'чёрных';
+  if((PC.side=='w'?PC.ow:PC.ob)==='auto')return '<b>За '+c+': авто</b><br><small>Дебют выберется по ходам соперника из всех доступных.</small>';
   return o?'<b>За '+c+': '+esc(o.n)+'</b><br><small>'+fmtLine(o.l)+'</small>':'<small>За '+c+' дебют не выбран.</small>';
 }
-function fillOps(){const f=s=>'<option value="">Свободно (без дебюта)</option>'+OPN.map((o,i)=>o.s==s?'<option value="'+i+'">'+esc(o.n)+'</option>':'').join('');$('ow').innerHTML=f('w');$('ob').innerHTML=f('b')}
+function fillOps(){const f=s=>'<option value="auto">Авто — подстраивается под ходы соперника</option><option value="">Свободно (без дебюта)</option>'+OPN.map((o,i)=>o.s==s?'<option value="'+i+'">'+esc(o.n)+'</option>':'').join('');$('ow').innerHTML=f('w');$('ob').innerHTML=f('b')}
 function renderSetup(){
   const eng=PC.mode=='eng',unl=PC.elo>=3190;
   segOn('s-mode',PC.mode);segOn('s-side',PC.side);$('ow').value=PC.ow;$('ob').value=PC.ob;$('oas').checked=!!PC.assist;$('olv').checked=PC.live!==false;
@@ -1627,7 +1688,7 @@ function renderSetup(){
   $('s-mode-h').textContent=eng?'Вы играете одну сторону, движок — другую.':'Вы двигаете фигуры за обе стороны, движок подсказывает только за ваш цвет.';
   $('elo').value=PC.elo;$('elov').textContent=unl?'максимум, без ограничения':'Elo '+PC.elo;
   document.querySelectorAll('#s-elo .chip').forEach(b=>b.classList.toggle('on',+b.dataset.v==PC.elo));
-  $('elon').textContent='Подсказки имитируют игрока выбранного уровня: движок считает на полной силе, но показываются только ходы, которые такой игрок реально находит (сложные тихие ходы, жертвы и единственные ходы на низком уровне не показываются). Всегда минимум два варианта — лучший из известных и чуть слабее. Теория в дебюте появляется сразу, очевидные ходы — сразу, сложные — позже (кнопка «Показать сразу» пропускает ожидание). Шкала приблизительная и не равна рейтингу Chess.com или Lichess; «Макс» — сильнейшие линии движка.';
+  $('elon').textContent='Подсказки имитируют игрока выбранного уровня: движок считает на полной силе, но показываются только ходы, которые такой игрок реально находит (сложные тихие ходы, жертвы и единственные ходы на низком уровне не показываются). Всегда минимум два варианта — лучший из известных и чуть слабее. Теория в дебюте появляется сразу, очевидные ходы — сразу, сложные — позже (кнопка «Показать сразу» пропускает ожидание). Шкала приблизительная и не равна рейтингу онлайн-площадок; «Макс» — сильнейшие линии движка.';
   $('opv').innerHTML=opPreview();$('pgo').textContent=eng?'Начать партию':'Начать игру';renderMaia();lvlNote();
 }
 $('s-elo').innerHTML=[500,800,1000,1320,1600,2000,2400,3190].map(v=>`<button class="chip" data-v="${v}">${v>=3190?'Макс':v}</button>`).join('');
