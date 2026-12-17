@@ -1058,7 +1058,7 @@ async function engTurn(){ // ход соперника: сначала лини�
   if(bm){lvEnsure();await delay(450+Math.random()*350);if(!ok())return;u=bm.from+bm.to+(bm.promotion||'')}
   else{
     const t00=Date.now();let mu=null;
-    if(PC.eng!='sf'){$('st').textContent='Maia '+PC.ml+' думает…';mu=await maiaMove(fen,g,i,ok);if(!ok())return}
+    if(PC.eng!='sf'){$('st').textContent='Maia '+PC.ml+' думает…';try{mu=await maiaMove(fen,g,i,ok)}catch(e){console.error(e);mu=null} if(!ok())return}
     if(mu){u=mu;let nd=0;try{nd=botMs(i,fen,u,t00)}catch(e){}await delay(Math.max(0,nd-(Date.now()-t00)));if(!ok())return}
     else{
     if(!await lvEnsure()){if(ok()){g.think=null;g.eerr=1;pdraw(false)}return}
@@ -1198,7 +1198,7 @@ async function maHint(id,fen,L,tw,g){ // подсказки: ходы, кото�
   lvShow(id,fen,top,g.elo,L[0].sc)}
 /* «Любитель» — атакующий: силён в тактике, жертвах и реализации перевеса, слаб в защите и тихой игре */
 const isAm=()=>preOn(PRE[0]);
-const amSac=(fen,x,tw)=>x.loss<=40&&tw*x.sc>=-50&&isSac(fen,x.pv[0],2); // только корректная жертва
+const amSac=(fen,x,tw)=>{try{return x.loss<=40&&tw*x.sc>=-50&&isSac(fen,x.pv[0],2)}catch(e){return false}}; // только корректная жертва
 function amMul(fen,u,ev){ // ev — оценка с нашей стороны; меньше 1 — надёжнее, больше 1 — слабее
   if(ev>=150)return jit(fen+u+'conv')<.2?1:.65; // перевес: доводим уверенно, но изредка человек упускает
   if(ev<=-80)return 1.3; // защита
@@ -1213,7 +1213,7 @@ async function maiaMove(fen,g,i,ok){ // ход соперника
   if(!await lvEnsure()||!ok())return null;await lvIdle();if(!ok())return null;
   const n=Math.min(8,legal.length);await lvOpts(n,0);if(!ok())return null;
   const tw=fen.split(' ')[1]=='w'?1:-1,S=sfLines(n,tw),ms=pieces<=6?1500:(MOB?800:1100);
-  const to=setTimeout(()=>{if(LV.busy&&LV.w)LV.w.postMessage('stop')},ms+5000);
+  const to=setTimeout(()=>{if(ok()&&LV.busy&&LV.w){LV.w.postMessage('stop');setTimeout(()=>{if(ok()&&LV.busy)lvDead()},3000)}},ms+5000);
   await lvSearch(fen,'go movetime '+ms,S.info);clearTimeout(to);if(!ok())return null;
   const L=S.lines.filter(Boolean).sort((a,b)=>tw*(b.sc-a.sc));if(!L.length)return null;
   if(pieces<=6&&isAm()){const b=tw*L[0].sc;

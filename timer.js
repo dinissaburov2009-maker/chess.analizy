@@ -62,13 +62,14 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
     if(!recap&&ch0.in_check())t*=.65; // шах: варианты ограничены
     if(!pl&&!recap&&!low&&ctl!='bullet'&&n>8&&(ln.doubt||n>24)&&jit(fen+'dst'+sd)<(ctl=='blitz'?.012:.025)*P.dst)t=Math.max(t,(ctl=='blitz'?5:10)+(ctl=='blitz'?5:15)*jit(fen+'dst2'+sd)); // отвлёкся или завис
   }
+  let hardT=0; // отдельная пауза: не входит в темп партии, чтобы не замедлять следующие ходы
   // подсказки: над жертвой и трудным единственным ходом человек думает дольше (не в цейтноте и не всегда)
   if(k===0&&lines&&lines.length&&!pl&&!recap&&!low&&ctl!='bullet'&&!/#/.test(m.san)){
     const sac=isSac(fen,u,2),only=!m.captured&&!/[+#]/.test(m.san)&&gap!=null&&gap>=150&&num>8;
     if(sac||only){const r=jit(fen+u+'hard'+(G.seed||'')),q=ctl=='blitz'?.45:1;
       if(r>.2){ // в 20% случаев ход «виден сразу»
-        const think=((sac?7:5)+(sac?11:8)*jit(fen+u+'hard2'+(G.seed||'')))*q*(ln.mp>=.6?.5:1);
-        t=Math.max(t,think)}}
+        const think=((sac?4:3)+(sac?5:4)*jit(fen+u+'hard2'+(G.seed||'')))*q*(ln.mp>=.6?.5:1);
+        hardT=think}}
   }
   t*=G.moodSpd||1;
   if(base&&G.ck){ // часы: честная доля времени на ход, сравнение с часами соперника, последняя минута
@@ -82,7 +83,7 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
   if(base)t=Math.min(t,left/(10+10*(1-rush))+inc*.7);
   if(m.promotion)t=Math.min(t,1);
   t=Math.max(base&&G.ck&&left<20?.1:ctl=='bullet'?.15:.3,Math.min(40,t));if(!G.tt)G.tt={};if(k===0||G.tt[i]==null)G.tt[i]=t;
-  return t;
+  return hardT>t?Math.max(t,base?Math.min(hardT,left/15):hardT):t;
 }
 function botMs(i,fen,u,t0){ // пауза бота перед ходом
   if(PC.wait===false){G.botEnd=0;return 0}
