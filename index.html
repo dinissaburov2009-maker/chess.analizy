@@ -1151,6 +1151,7 @@ async function maHint(id,fen,L,tw,g){ // подсказки: ходы, кото�
   if(!net){lvShow(id,fen,humanPick(fen,L,tw,g.elo),g.elo,L[0].sc);return}
   const i=g.i,r=Maia.predict(net,g.fen.slice(0,i+1),maLegal(fen)),pm=new Map(r.moves.map(m=>[m.uci,m.p])),
     pieces=fen.split(' ')[0].replace(/[^a-zA-Z]/g,'').length,endg=pieces<=10,elo=g.elo||PC.ml||1600;
+  noRepeat(g,fen,L,tw);
   L.forEach(x=>{x.loss=Math.min(1000,tw*(L[0].sc-x.sc));x.mp=pm.get(x.pv[0])||0});
   const thr=PC.eng=='hyb'?errThr(g,i,L,tw,endg,fen,elo):1e9,ps=planSync(g,i);
   const mu=x=>isAm()?amMul(fen,x.pv[0],tw*L[0].sc):PC.eng=='hyb'?styMul(PC.style,fen,x.pv[0],tw*L[0].sc,i):1;
@@ -1175,7 +1176,7 @@ async function maHint(id,fen,L,tw,g){ // подсказки: ходы, кото�
     try{mv=hc.c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'})}catch(e){}
     if(mv){
       if(prev&&prev.to===u.slice(0,2)&&prev.from===u.slice(2,4)&&!mv.captured&&!/[+#]/.test(mv.san)){w*=.15;x.stall=true} // топтание: фигура просто идёт назад
-      if(win&&hc.h&&hc.c.in_threefold_repetition()){w*=.02;x.rep=true} // при перевесе не уходим в ничью повторением
+      if(win&&(wasSeen(g,fen,u)||hc.h&&hc.c.in_threefold_repetition())){w*=.02;x.rep=true} // при перевесе не уходим в ничью повторением
       if(ide&&x.loss<=80&&ide.has((mv.piece=='p'?'P':mv.piece.toUpperCase())+mv.to)){w*=1.25;x.idea=true} // идея дебюта
       if(tw*L[0].sc>=200&&x.loss<=40&&mv.captured&&mv.captured!='p'&&V[mv.captured]>=V[mv.piece]){w*=1.2;x.simp=true} // с перевесом упрощаем
       if(i<24&&i>0&&!g.bk[i-1]&&x.loss<=50&&(/[kq]/.test(mv.flags)||('nbrq'.includes(mv.piece)&&mv.from[1]==(mv.color=='w'?'1':'8'))))w*=1.15; // развитие и рокировка после книги
@@ -1205,6 +1206,12 @@ function amMul(fen,u,ev){ // ev — оценка с нашей стороны; �
   if(ev<=-80)return 1.3; // защита
   let m=null;try{m=new Chess(fen).move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'})}catch(e){}
   return m&&(m.captured||/[+#]/.test(m.san)||m.promotion)?.55:1.15}
+/* при перевесе не возвращаемся в уже бывшие позиции — иначе ничья повторением */
+function wasSeen(g,fen,u){const k=f=>f.split(' ').slice(0,3).join(' '),c=new Chess(fen);
+  if(!c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'}))return false;
+  const after=k(c.fen());return g.fen.slice(0,g.i+1).some(f=>k(f)===after)}
+function noRepeat(g,fen,L,tw){if(!L.length||tw*L[0].sc<=120)return;
+  const f=L.filter(x=>tw*x.sc>120&&!wasSeen(g,fen,x.pv[0]));if(f.length)L.splice(0,L.length,...f)}
 async function maiaMove(fen,g,i,ok){ // ход соперника
   const net=await maEnsure();if(!net||!ok())return null;
   const legal=maLegal(fen);if(!legal.length)return null;
@@ -1217,6 +1224,7 @@ async function maiaMove(fen,g,i,ok){ // ход соперника
   const to=setTimeout(()=>{if(ok()&&LV.busy&&LV.w){LV.w.postMessage('stop');setTimeout(()=>{if(ok()&&LV.busy)lvDead()},3000)}},ms+5000);
   await lvSearch(fen,'go movetime '+ms,S.info);clearTimeout(to);if(!ok())return null;
   const L=S.lines.filter(Boolean).sort((a,b)=>tw*(b.sc-a.sc));if(!L.length)return null;
+  noRepeat(g,fen,L,tw);
   if(pieces<=6&&isAm()){const b=tw*L[0].sc;
     if(b<20000&&jit(fen+g.seed+'end')<.75){ // иногда ход «как человек», но результат не выпускаем; мат не упускаем
       const ok2=L.filter(x=>{const v=tw*x.sc;return b>=300?v>=200&&b-v<=250:b-v<=70}).map(x=>({uci:x.pv[0],p:(r.moves.find(m=>m.uci===x.pv[0])||{p:0}).p}));
