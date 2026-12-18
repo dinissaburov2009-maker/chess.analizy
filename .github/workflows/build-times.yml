@@ -1,0 +1,55 @@
+name: build-times
+
+# Ручной запуск: Actions → build-times → Run workflow.
+# Читает кусок месячной выгрузки Lichess потоком (без скачивания всего файла),
+# собирает times_new.json и коммитит его в корень репозитория. Старый times.json не трогает.
+on:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "Месяц выгрузки Lichess (ГГГГ-ММ)"
+        default: "2026-10"
+      per_bucket:
+        description: "Партий на каждую пару контроль/рейтинг"
+        default: "400"
+      max_games:
+        description: "Сколько партий прочитать максимум"
+        default: "150000"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      PYTHONIOENCODING: "utf-8:replace"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install zstd
+        run: sudo apt-get update && sudo apt-get install -y zstd
+      - name: Build times_new.json
+        run: |
+          curl -sSfL "https://database.lichess.org/standard/lichess_db_standard_rated_${{ inputs.month }}.pgn.zst" \
+            | zstd -dc \
+            | python3 tools/build_times.py - -o times_new.json \
+                --per-bucket ${{ inputs.per_bucket }} --max-games ${{ inputs.max_games }}
+      - name: Check result
+        run: |
+          python3 - <<'PY'
+          import json
+          d = json.load(open('times_new.json'))
+          print(len(d), 'keys')
+          assert len(d) > 100, 'мало ключей - выгрузка не скачалась или в ней нет часов'
+          PY
+      - name: Commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add times_new.json
+          git commit -m "times_new.json из выгрузки Lichess ${{ inputs.month }}" || echo "нечего коммитить"
+          git push
