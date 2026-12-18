@@ -413,6 +413,7 @@ textarea:focus,select:focus,input[type=text]:focus{outline:none;border-color:var
       <div class="sgs pre" id="s-pre"></div>
       <small id="lvl" style="display:block;margin-top:6px"></small>
       <div id="s-sty-w"><div class="lb">Сильная сторона игрока</div><div class="chips" id="s-sty"></div><small id="sty-d" style="display:block;margin-top:6px"></small></div>
+      <div id="s-mood-w"><div class="lb">Настроение игрока</div><div class="chips" id="s-mood"></div><small id="mood-d" style="display:block;margin-top:6px"></small></div>
       <small id="mnote"></small>
       <details class="set"><summary>Тонкая настройка вручную</summary><div class="setb">
       <div class="chips" id="s-eng"></div>
@@ -1117,6 +1118,9 @@ const opOf=s=>{const v=s=='w'?PC.ow:PC.ob;if(v==='auto')return autoOp(s);const o
 /* Авто-дебют: из всех дебютов цвета s берём те, что совпадают с ходами партии (и наши, и соперника).
    Если соперник свернул с текущего дебюта — сами переключаемся на другой, где такой ход есть.
    Приоритет: дебют, в котором ещё есть ходы теории, и у которого больше разработанных веток. */
+/* любимые дебюты v1gaz: вес = как часто выбирает (0 — не играет: Берлин, Петров, Лондон, Каталонка, Рети, Английское, Славянская, отказанный ферзевый) */
+const V1OPN={'Королевский гамбит':5,'Гамбит Эванса':5,'Сицилианская: атака 6.Bg5':5,'Датский гамбит':3,'Шотландская партия':3,'Венская партия':3,'Итальянская партия':2,'Испанская партия (Руй Лопес)':2,'Алиен-гамбит (против Каро-Канн)':2,'Ферзевый гамбит':1.5,
+  'Сицилианская: Дракон':5,'Сицилианская: Найдорф':5,'Сицилианская: Свешников':3,'Французская защита':3,'Защита Пирца':3,'Староиндийская защита':3,'Защита Грюнфельда':3,'Скандинавская защита':2,'Защита Алёхина':2,'Ферзевый гамбит: принятый':2,'Голландская защита':2,'Защита Каро-Канн':2};
 function autoOp(s){
   if(!G||!s||typeof opTrack!='function')return null;
   const h=G.mv.slice(0,G.i).map(m=>m.san.replace(/[+#]/g,'')),key=s+'|'+h.join(' ');
@@ -1126,7 +1130,9 @@ function autoOp(s){
   let best=null,bs=-1,keep=null;
   for(const o of OPN){if(o.s!=s)continue;
     const t=opTrack(o,h);if(t.dev>=0)continue; // соперник или мы ушли из этого дебюта
-    const sc=(t.next?1000:0)+nBr(o)*10-OPN.indexOf(o)*.01;
+    let sc=(t.next?1000:0)+nBr(o)*10-OPN.indexOf(o)*.01;
+    if(typeof isV1gaz=='function'&&isV1gaz()){ // v1gaz: из любимых острых дебютов, чаще те, что любит больше (взвешенный жребий на партию); «ничейные» — только если ничего другого не подходит
+      const wg=V1OPN[o.n]||0;sc=(t.next?1000:0)+(wg>0?100*Math.pow(jit((G.seed||'')+o.n+s+'v1op')+.001,1/wg):0)+nBr(o)*.01}
     if(G.ao[s]===o&&t.next)keep=o; // уже ведём этот дебют и в нём ещё есть теория — не прыгаем
     if(sc>bs){bs=sc;best=o}}
   const r=keep||best;if(r)G.ao[s]=r;
@@ -1355,7 +1361,7 @@ function mayMiss(g,fen,x,thr,tw){
   if(PC.mh<75&&left>=20)return false;
   if(!(x.mp>=.45&&x.loss>thr&&x.loss<=220&&tw*x.sc>-20000))return false;
   if(isSac(fen,x.pv[0],2))return false;
-  const p=Math.min(.5,(PC.mh>=130?.35:PC.mh>=90?.2:.1)*(left<20?1.6:1));
+  const p=Math.min(.5,(PC.mh>=130?.35:PC.mh>=90?.2:.1)*(left<20?1.6:1)*(g.moodMiss==null?1:g.moodMiss));
   return jit(fen+g.seed+'miss')<p;
 }
 async function maHint(id,fen,L,tw,g){ // подсказки: ходы, которые выбрал бы человек этого уровня (вероятность показана рядом)
@@ -1368,7 +1374,10 @@ async function maHint(id,fen,L,tw,g){ // подсказки: ходы, кото�
   L.forEach(x=>{x.loss=Math.min(1000,tw*(L[0].sc-x.sc));x.mp=pm.get(x.pv[0])||0});
   const thr=PC.eng=='hyb'?errThr(g,i,L,tw,endg,fen,elo):1e9,ps=planSync(g,i);
   const mu=x=>isAm()?amMul(fen,x.pv[0],tw*L[0].sc):PC.eng=='hyb'?styMul(PC.style,fen,x.pv[0],tw*L[0].sc,i):1;
-  let pool=L.filter(x=>x.loss<=thr*mu(x));if(!pool.length)pool=[L[0]];
+  const V1=isV1gaz(),bV=clc(tw*L[0].sc);let ek1=null;
+  if(V1){if(g.v1a==null)g.v1a=g.moodAg!=null?g.moodAg:.85+.35*jit((g.seed||'')+'v1agr');const _c=new Chess(fen),_sd=_c.turn(),_bd=_c.board();for(let y=0;y<8;y++)for(let x=0;x<8;x++){const q=_bd[y][x];if(q&&q.type=='k'&&q.color!=_sd)ek1=[x,y]}}
+  const v1Sac=x=>{try{return V1&&x.loss<=60&&bV>=-120&&isSac(fen,x.pv[0],2)}catch(e){return false}}; // корректную жертву v1gaz рассматривает всегда
+  let pool=L.filter(x=>x.loss<=thr*mu(x)||v1Sac(x));if(!pool.length)pool=[L[0]];
   const have=new Set(L.map(x=>x.pv[0])),m1=r.moves[0],m2=r.moves[1];
   const doubt=!!m2&&(m1.p<.35||m1.p-m2.p<.1); // человеческая развилка — признак для таймера
   if(PC.eng=='hyb'&&PC.mh>=60&&m1&&m1.p>=.45){ // главный интуитивный ход Maia: не промах ли это?
@@ -1385,14 +1394,15 @@ async function maHint(id,fen,L,tw,g){ // подсказки: ходы, кото�
   const hc=hintChess(g,i,fen),ide=ideaSet(g,i),prev=i>=2?g.mv[i-2]:null,win=tw*L[0].sc>120,
     kb=(.25+Math.max(0,Math.min(1,(elo-1100)/800)))*(endg?1.5:1); // сила опоры на план: растёт с Эло и в эндшпиле
   for(const x of pool){
-    const u=x.pv[0];let w=x.mp,mv=null;
+    const u=x.pv[0];let w=V1?x.mp+.02:x.mp,mv=null;
     try{mv=hc.c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'})}catch(e){}
     if(mv){
       if(prev&&prev.to===u.slice(0,2)&&prev.from===u.slice(2,4)&&!mv.captured&&!/[+#]/.test(mv.san)){w*=.15;x.stall=true} // топтание: фигура просто идёт назад
       if(win&&(wasSeen(g,fen,u)||hc.h&&hc.c.in_threefold_repetition())){w*=.02;x.rep=true} // при перевесе не уходим в ничью повторением
       if(ide&&x.loss<=80&&ide.has((mv.piece=='p'?'P':mv.piece.toUpperCase())+mv.to)){w*=1.25;x.idea=true} // идея дебюта
-      if(tw*L[0].sc>=200&&x.loss<=40&&mv.captured&&mv.captured!='p'&&V[mv.captured]>=V[mv.piece]){w*=1.2;x.simp=true} // с перевесом упрощаем
+      if(!V1&&tw*L[0].sc>=200&&x.loss<=40&&mv.captured&&mv.captured!='p'&&V[mv.captured]>=V[mv.piece]){w*=1.2;x.simp=true} // с перевесом упрощаем
       if(i<24&&i>0&&!g.bk[i-1]&&x.loss<=50&&(/[kq]/.test(mv.flags)||('nbrq'.includes(mv.piece)&&mv.from[1]==(mv.color=='w'?'1':'8'))))w*=1.15; // развитие и рокировка после книги
+      if(V1){let sc=false;try{sc=isSac(fen,u,2)}catch(e){}try{w*=v1gStyle(fen,{m:mv,u,loss:x.loss,sac:sc},bV,i,ek1,pieces,g)}catch(e){window.__dbg&&__dbg('v1gStyle hint: '+(e&&e.message))}}
       hc.c.undo()}
     if(ps&&u===ps.u&&x.loss<=110){const k=kb*(ps.fl?1:.5);w=w*(1+k)+.06*k;x.fromPlan=true} // продолжение плана
     if(PC.eng=='hyb'&&x.loss<=60&&mu(x)<.8)w*=1.25; // ход из «сильной стороны» замечается охотнее
@@ -1471,7 +1481,7 @@ function v1gPick(fen,g,i,L,tw,r,pieces){ // возвращает uci или null
   const b=clc(tw*L[0].sc),ch=new Chess(fen),side=ch.turn(),pm=new Map(r.moves.map(m=>[m.uci,m.p])),T=Math.max(.35,PC.mt/100);
   let ek=null;const bd=ch.board();for(let y=0;y<8;y++)for(let x=0;x<8;x++){const q=bd[y][x];if(q&&q.type=='k'&&q.color!=side)ek=[x,y]}
   const cx=v1gCx(fen,L,tw,pieces),pr=v1gPr(g,i,L,tw),V=V1GAZ;
-  if(g.v1a==null)g.v1a=.85+.35*jit((g.seed||'')+'v1agr'); // темперамент партии: сегодня острее или спокойнее
+  if(g.v1a==null)g.v1a=g.moodAg!=null?g.moodAg:.85+.35*jit((g.seed||'')+'v1agr'); // темперамент партии: сегодня острее или спокойнее
   let thr=V.base*(1+V.cx*cx)+V.pr*pr;
   const TC=typeof tcNow=='function'?tcNow():null,ctl=TC&&TC[1]?TC[3]:'none';
   if(ctl=='bullet'){thr*=1.08;if(b>=120)thr*=.75} // пуля: чуть вольнее, но выигранное доводит чётко — остаётся сильным
@@ -1485,12 +1495,13 @@ function v1gPick(fen,g,i,L,tw,r,pieces){ // возвращает uci или null
   if(!cand.length)return null;
   // редкий зевок: только сложная позиция или давление, не в дебюте, не чаще раза в 12 ходов, не больше двух за партию; всегда «естественный» ход и не дороже пешки-двух
   g.v1=g.v1||{n:0,last:-99};
-  const pS=Math.min(V.slip,V.slip*Math.max(0,(cx-.4)/.6)+.05*pr)*(ctl=='rapid'?.7:ctl=='bullet'?1.15:1);
+  const pS=Math.min(V.slip,V.slip*Math.max(0,(cx-.4)/.6)+.05*pr)*(ctl=='rapid'?.7:ctl=='bullet'?1.15:1)*(g.moodMiss==null?1:g.moodMiss);
   if(pS>0&&i>=V.slipFrom&&g.v1.n<V.slipN&&i-g.v1.last>=V.slipGap&&b>-300&&b<400&&jit(fen+g.seed+'v1s')<pS){
     const sl=cand.filter(c=>c.loss>thr&&c.loss<=V.slipMax&&c.p>=.12).sort((a,b2)=>b2.p-a.p)[0];
     if(sl){g.v1.n++;g.v1.last=i;return sl.u}
   }
-  let pool=cand.filter(c=>c.loss<=thr||(c.sac&&c.loss<=60&&b>=-120)); // корректную жертву рассматривает всегдаif(!pool.length)pool=[cand[0]];
+  let pool=cand.filter(c=>c.loss<=thr||(c.sac&&c.loss<=60&&b>=-120)); // корректную жертву рассматривает всегда
+  if(!pool.length)pool=[cand[0]];
   const w=pool.map(c=>Math.pow(c.p+.02,1/T)*Math.exp(-c.loss/(65+45*cx))*v1gStyle(fen,c,b,i,ek,pieces,g)),sum=w.reduce((a,b2)=>a+b2,0);
   let k=jit(fen+g.seed+'v1p')*sum;for(let j=0;j<pool.length;j++){k-=w[j];if(k<=0)return pool[j].u}
   return pool[pool.length-1].u;
@@ -1543,6 +1554,17 @@ function styMul(st,fen,u,ev,i){ // множитель порога ошибки 
   if(st=='opn')return i<24?.6:1.12;
   if(st=='def')return ev<=-80?.55:ev>=150?1.25:1;
   return 1}
+/* Настроение — состояние игрока на партию (не стиль): точность, темп, склонность к промахам и отвлечениям, азарт. «Авто» — случайная форма дня, как раньше */
+const MOODS={
+  auto:{n:'🎲 Авто',d:'Случайная форма дня: каждая партия немного другая.'},
+  focus:{n:'🎯 В фокусе',d:'Собран и внимателен: ошибки редки и мелкие, не отвлекается, думает ровно.',thr:.78,spd:1.05,ag:.9,miss:0,dst:0},
+  flow:{n:'🔥 В потоке',d:'Вдохновлён: быстро и смело, чаще идёт на жертвы и острые ходы, изредка перегибает.',thr:.92,spd:.85,ag:1.25,miss:.6,dst:.5},
+  calm:{n:'😌 Спокойный',d:'Ровная неспешная игра: меньше риска и жертв, обычная точность.',thr:1,spd:1,ag:.8,miss:1,dst:1},
+  tired:{n:'😴 Уставший',d:'Рассеян: точность ниже, чаще промахи и «зависания», думает дольше обычного.',thr:1.3,spd:1.12,ag:.8,miss:1.8,dst:2.5},
+  tilt:{n:'😡 На тильте',d:'Злой и торопится: играет быстро и рвётся в атаку, ошибается заметно чаще.',thr:1.2,spd:.85,ag:1.4,miss:2,dst:1.2}};
+function moodVals(){const m=MOODS[PC.mood]||MOODS.auto,r=()=>.95+Math.random()*.1;
+  if(!m.thr)return{moodThr:.85+Math.random()*.33,moodSpd:.85+Math.random()*.3,moodAg:null,moodMiss:1,moodDst:1};
+  return{moodThr:m.thr*r(),moodSpd:m.spd*r(),moodAg:m.ag*r(),moodMiss:m.miss,moodDst:m.dst}}
 const PRE=[
   {n:'★ Турнирный боец (≈2000 Chess.com)',eng:'hyb',ml:1900,mt:72,mh:85,d:'Живой атакующий стиль: ходы выбирает Maia 1900, Stockfish страхует от грубых зевков. Сильная тактика и реализация перевеса, в защите и тихой игре чуть слабее — как у настоящего игрока'},
   {n:'Любитель (1400–1600)',eng:'hyb',ml:1500,mt:110,mh:140,d:'Атакующий: любит корректные жертвы и доводит перевес до победы, но слабее в защите и тихой игре'},
@@ -1558,6 +1580,7 @@ function renderMaia(){
   $('s-strbox').hidden=mm;$('s-mset').hidden=!mm;$('s-mh').hidden=e!='hyb';$('s-mt').hidden=!mm;
   $('s-pre').innerHTML=PRE.map((p,k)=>`<button type="button" class="sg${preOn(p)?' on':''}" data-k="${k}"><b>${p.n}</b><small>${p.d}</small></button>`).join('');
   $('s-sty-w').hidden=e!='hyb'||isAm();$('s-sty').innerHTML=Object.keys(STY).map(k=>`<button type="button" class="chip${(PC.style||'none')==k?' on':''}" data-v="${k}">${STY[k].n}</button>`).join('');$('sty-d').textContent=(STY[PC.style]||STY.none).d;
+  $('s-mood-w').hidden=e!='hyb';$('s-mood').innerHTML=Object.keys(MOODS).map(k=>`<button type="button" class="chip${(PC.mood||'auto')==k?' on':''}" data-v="${k}">${MOODS[k].n}</button>`).join('');$('mood-d').textContent=(MOODS[PC.mood]||MOODS.auto).d;
   $('mrng').value=PC.ml;$('mlvv').textContent='Maia '+PC.ml;$('mtmp').value=PC.mt;$('mtv').textContent=(PC.mt/100).toFixed(2).replace(/0$/,'');
   $('mthr').value=PC.mh;$('mhv').textContent=PC.mh+' сп';$('mlv').textContent=e=='sf'?'Stockfish':(e=='maia'?'Maia '+PC.ml:'Maia '+PC.ml+' + Stockfish');
   $('mnote').textContent=e=='sf'?'Обычный Stockfish с выбранной силой. Выберите Maia, чтобы подсказки и соперник играли как живой человек.':
@@ -1565,6 +1588,7 @@ function renderMaia(){
     'Maia предлагает ходы как человек, Stockfish отсекает те, что хуже лучшего больше чем на порог. Порог 150+ сп ≈ уровень самой Maia, 50–80 ≈ 2000–2200, 20 почти чистый Stockfish с человеческим выбором. Точный рейтинг не гарантирован: откалибруйте матчем.'}
 $('s-eng').innerHTML=[['sf','Stockfish'],['maia','Maia'],['hyb','Maia + SF']].map(([v,t])=>`<button class="chip" data-v="${v}">${t}</button>`).join('');
 $('s-eng').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.eng=b.dataset.v;savePC();renderSetup();if(PC.eng!='sf')maEnsure()}};
+$('s-mood').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.mood=b.dataset.v;savePC();renderSetup()}};
 $('s-sty').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.style=b.dataset.v;savePC();renderSetup()}};
 $('lvl').onclick=e=>{if(e.target.dataset.rs){e.preventDefault();PC.rating=null;PC.pb=null;savePC();renderSetup()}};
 $('ohida').onchange=()=>{PC.hideA=$('ohida').checked;savePC();if(G&&G.play)pdraw(false)};$('ohidt').onchange=()=>{PC.hideT=$('ohidt').checked;savePC();if(G&&G.play)pdraw(false)};
@@ -1578,7 +1602,7 @@ function startPlay(){
   els.forEach(o=>o.el.remove());els=[];msg('');hint=true;$('bh').classList.add('on');
   const eng=PC.mode=='eng',me=PC.side=='r'?(Math.random()<.5?'w':'b'):PC.side,mm=PC.eng!='sf',elo=mm?(PC.rating!=null?Math.round(PC.rating):PC.ml):(PC.elo>=3190?0:PC.elo),nm=mm?'Maia · '+PC.ml+(PC.eng=='hyb'?' + Stockfish':''):(elo?'Stockfish · '+elo:'Stockfish · максимум');
   G={play:true,mode:PC.mode,me,elo,enm:mm?nm:null,mv:[],fen:[new Chess().fen()],i:0,fl:me=='b',hd:{White:eng?(me=='w'?'Вы':nm):'Белые',Black:eng?(me=='b'?'Вы':nm):'Чёрные'},R:[],A:[],bk:[],opn:[],acc:null,done:true,clk:null,resign:null,think:null,eerr:0,F:[],pend:[],hk:'',hT0:0,hn:-1,phase:'',
-    seed:Math.random().toString(36).slice(2,8),moodThr:.85+Math.random()*.33,moodSpd:.85+Math.random()*.3}; // «форма дня»: одна на всю партию
+    seed:Math.random().toString(36).slice(2,8),...moodVals()}; // «форма дня»: одна на всю партию
   PS={sel:null,legal:[],promo:null};$('pr').hidden=true;$('st').textContent='';
   $('home').hidden=true;$('rev').hidden=false;setMode(true);$('ps').hidden=$('prm').hidden=!eng;
   buildSq();moves();pdraw(false);lvSync();

@@ -109,7 +109,7 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
       if((st=='tact'&&(m.captured||/[+#]/.test(m.san)))||(st=='end'&&pcs<=12)||(st=='opn'&&(+fen.split(' ')[5])<=12))t*=.8}
     if(recap||n<=2)t*=P.obv; // очевидный ход: мастер делает его мгновенно, любитель сверяется
     if(!recap&&ch0.in_check())t*=.65; // шах: варианты ограничены
-    if(!pl&&!recap&&!low&&ctl!='bullet'&&n>8&&(ln.doubt||n>24)&&jit(fen+'dst'+sd)<(ctl=='blitz'?.012:.025)*P.dst)t=Math.max(t,(ctl=='blitz'?5:10)+(ctl=='blitz'?5:15)*jit(fen+'dst2'+sd)); // отвлёкся или завис
+    if(!pl&&!recap&&!low&&ctl!='bullet'&&n>8&&(ln.doubt||n>24)&&jit(fen+'dst'+sd)<(ctl=='blitz'?.012:.025)*P.dst*(G.moodDst==null?1:G.moodDst))t=Math.max(t,(ctl=='blitz'?5:10)+(ctl=='blitz'?5:15)*jit(fen+'dst2'+sd)); // отвлёкся или завис
   }
   if(V1G&&!pl&&!recap&&!low)t*=v1gTime(i,fen,m,ln,lines,gap,hardMid,ctl);
   let hardT=0; // отдельная пауза: не входит в темп партии, чтобы не замедлять следующие ходы
