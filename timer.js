@@ -104,7 +104,7 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
       surprise=!!(lu&&pr&&pr.l&&pr.l.length>=2&&!pr.l.some(x=>x.pv&&x.pv[0]===lu)); // соперник сыграл не то, что ждали
     if(!pl&&!recap)t*=Math.exp(sig*Math.max(-1.6,Math.min(1.6,z)));
     if(pt!=null&&!pl&&!recap&&!(ln.doubt&&n>18)){t=t*(1-P.sm)+pt*P.sm;t=Math.max(pt/2.5,Math.min(pt*2.5,t))} // темп партии: соседние ходы похожи по времени, резкие скачки только на развилках
-    if(surprise&&!pl&&!low)t+=(ctl=='bullet'?.5:ctl=='blitz'?1.5:3.5)*(.6+jt)*P.sur; // неожиданный ход соперника: надо перестроиться
+    if(surprise&&!pl&&!low&&!recap)t+=(ctl=='bullet'?.5:ctl=='blitz'?1.5:3.5)*(.6+jt)*P.sur; // неожиданный ход соперника: надо перестроиться
     if(PC.eng=='hyb'&&!pl){const st=PC.style,pcs=fen.split(' ')[0].replace(/[^a-zA-Z]/g,'').length; // сильная сторона: в ней думает быстрее
       if((st=='tact'&&(m.captured||/[+#]/.test(m.san)))||(st=='end'&&pcs<=12)||(st=='opn'&&(+fen.split(' ')[5])<=12))t*=.8}
     if(recap||n<=2)t*=P.obv; // очевидный ход: мастер делает его мгновенно, любитель сверяется
@@ -148,6 +148,11 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
     if(left<60){const q=Math.max(0,left)/60;t*=.3+.7*Math.pow(q,P.pan); // последняя минута: чем меньше времени, тем быстрее
       if(left<20&&!(ln.doubt&&jt>.8))t=Math.min(t,.15+.9*jit(fen+u+'lm'+sd2+i)+left/30+inc*.4); // почти мгновенные ходы, редкая заминка на развилке
       if(left<8)t=Math.min(t,.12+.5*jt+inc*.3)}}
+  { // очевидный ход: ответный размен или явно лучшее взятие (не жертва) — пауза короткая, но живая
+    let obvC=recap;
+    if(!obvC&&m.captured&&gap!=null&&gap>=120){let sx=false;try{sx=isSac(fen,u,2)}catch(e){}obvC=!sx}
+    if(obvC&&!pl){const cap=(ctl=='bullet'?.6:ctl=='blitz'?1.2:2.2)*(.7+.6*jt);t=Math.min(t,cap)}
+  }
   if(base)t=Math.min(t,left/(10+10*(1-rush))+inc*.7);
   if(m.promotion)t=Math.min(t,1);
   t=Math.max(base&&G.ck&&left<20?.1:ctl=='bullet'?.15:.3,Math.min(40,t));if(!G.tt)G.tt={};if(k===0||G.tt[i]==null)G.tt[i]=t;
@@ -748,9 +753,9 @@ hintParts=function(){ // главный ход крупно, под ним 1–2
   let L=crit+row('main',t.book?'Дебют':PC.eng!='sf'?'Maia':'Ход',BLUE,t.u,mine,sf&&!two?'<span class="pill">лучший SF</span>':'');
   const alts=t.book?[]:l.filter(x=>x.pv[0]!==t.u).sort((a,b)=>(b===sf)-(a===sf)).slice(0,1);
   for(const x of alts)L+=row('alt',x===sf&&two?'SF '+fmt(x.sc):fmt(x.sc),x===sf&&two?GOLD:'#bbb9b4',x.pv[0],x,'');
-  const p=planLine(t,mine);
+  const p=t.book?null:planLine(t,mine); // в теории план и легенда не нужны
   if(p)L+=`<div class="plan">🎯 План далее: ${p.san.join(' → ')}</div>`;
-  L+=`<div class="leg"><span style="color:${BLUE}">● Главный ход</span>${p?`<span style="color:${BLUE};opacity:.7">┄ План далее</span>`:''}${two?`<span style="color:${GOLD}">● Лучший SF</span>`:''}${mine&&mine.mp!=null?'<span style="color:#ffb347">% — так ходят люди</span>':''}</div>`;
+  if(!t.book)L+=`<div class="leg"><span style="color:${BLUE}">● Главный ход</span>${p?`<span style="color:${BLUE};opacity:.7">┄ План далее</span>`:''}${two?`<span style="color:${GOLD}">● Лучший SF</span>`:''}${mine&&mine.mp!=null?'<span style="color:#ffb347">% — так ходят люди</span>':''}</div>`;
   const PCT=['#3b2606','#ffb347','#ff9f2e'],PLN=['#0d2a35','#a8dff2',BLUE];let cs='',ths='';
   if(alts[0]&&!two)ths+=thinArrow(alts[0].pv[0],'#e4e2dc'); // запасной ход: тонкая бледная стрелка (если есть золотая SF, она и есть запасной)
   if(!t.book&&mine&&chipTxt(mine))cs+=chipSvg(t.u,chipTxt(mine),...PCT);
@@ -908,7 +913,7 @@ lvShow=function(id,fen,lines,elo,tsc){
       const i=G.i,v=view(i);if(!v.list.length&&!v.om)return r;
       const pk=opnPeek();let ar=r.ar,L=r.L;
       if(PC.hideA&&!pk)ar=''; // режим запоминания: пока позиция в теории, стрелок нет
-      else{let alt='';for(const x of v.list.slice(0,4))if(x.u!==v.mainU)alt+=arrow(x.u,x.col);ar=alt+ar} // запасные ходы теории под главной стрелкой
+      else if(!v.mainU){let alt='';for(const x of v.list.slice(0,2))if(x.u!==v.mainU)alt+=arrow(x.u,x.col);ar=alt+ar} // есть свой дебют — запасных стрелок нет, иначе на старте путаница // запасные ходы теории под главной стрелкой
       if(hint&&PC.hideT&&!pk)L='<div><span style="color:var(--m)">🙈 Дебют скрыт — вспоминайте ход сами</span><button data-peek="1" style="margin-left:auto;flex:none;background:#3d3a37;color:#fff;border:0;border-radius:6px;padding:2px 9px;font-size:12px">👁 Показать на 4 с</button></div>';
       return{ar,L};
     }catch(e){window.__dbg&&__dbg('theory arrows: '+(e&&e.message));return r}
@@ -919,11 +924,11 @@ lvShow=function(id,fen,lines,elo,tsc){
     cardBase();
     try{
       if(!live()||(PC.hideT&&!opnPeek()))return;
-      const v=view(G.i);if(!v.list.length||(v.list.length==1&&v.mainU===v.list[0].u))return;
+      const v=view(G.i);if(!v.list.length||v.mainU||(v.list.length==1&&v.mainU===v.list[0].u))return; // есть свой дебют — список «Теория здесь» не нужен
       const mc=hint?BLUE:MAINC,c=$('ocard');
       c.hidden=false;
       c.insertAdjacentHTML('beforeend','<div style="font-size:12px;color:var(--m)">📖 Теория здесь — разные ходы, разные дебюты (цвет = стрелка на доске):</div>'
-        +v.list.slice(0,4).map(x=>`<div class="opr"><i style="background:${x.u===v.mainU?mc:x.col}"></i><span><b>${esc(x.san)}</b> — ${x.names.length?esc(x.names.slice(0,2).join(', ')):'теория'}${x.u===v.mainU?' <small>· ваш дебют</small>':''}</span></div>`).join(''));
+        +v.list.slice(0,2).map(x=>`<div class="opr"><i style="background:${x.u===v.mainU?mc:x.col}"></i><span><b>${esc(x.san)}</b> — ${x.names.length?esc(x.names.slice(0,2).join(', ')):'теория'}${x.u===v.mainU?' <small>· ваш дебют</small>':''}</span></div>`).join(''));
     }catch(e){window.__dbg&&__dbg('theory card: '+(e&&e.message))}
   };
 })();

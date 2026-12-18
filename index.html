@@ -1203,7 +1203,12 @@ async function lvGo(fen){ // подсказки только за ваш цве�
     few=fen.split(' ')[0].replace(/[^a-zA-Z]/g,'').length<=8,n=human?Math.min(few?(mm?5:4):(mm?10:8),legal):3; // мало фигур — меньше линий, зато глубже
   const need=Math.min(n,legal),pc=pndGet(fen,need); // pc — расчёт, заготовленный, пока соперник думал (см. lvPonder)
   if(!pc){await lvOpts(n,0);if(id!==LV.seq)return;} // всегда полная сила: слабый уровень имитируем отбором ходов, а не слабым расчётом
-  const tw=fen.split(' ')[1]=='w'?1:-1,lines=[],ms=human?(MOB?1100:1500):5000;let early=false,depth=0;
+  const tw=fen.split(' ')[1]=='w'?1:-1,lines=[],ms=human?(MOB?1100:1500):5000;let early=false,depth=0,stopSent=false;
+  const lastMv=g.mv[g.i-1]; // для «ответный размен»
+  const obviousNow=()=>{const a=lines[0],b2=lines[1];if(!a)return false;if(legal<2)return a.d>=6; // единственный ход
+    if(!b2||b2.d!==a.d||a.d<10)return false;const gp=tw*(a.sc-b2.sc); // обе линии на одной глубине
+    if(gp>=250)return true; // один ход явно лучше всех
+    return !!(lastMv&&lastMv.captured&&a.pv[0].slice(2,4)===lastMv.to&&gp>=60)}; // ответный размен на то же поле
   lvPhase(pc?'⚡ Беру заготовленный расчёт…':'⚙ Считаю варианты…');
   const mark=()=>{const s=lines.filter(Boolean).map(x=>clc(tw*x.sc)).sort((a,b)=>b-a),pr=[g.R[g.i-1],g.R[g.i-2]].find(x=>x&&x.l&&x.l.length);
     g.crit=s.length>1&&(s[0]-s[1]>=180||(!!pr&&clc(tw*pr.sc)-s[0]>=120))?fen:''}; // критический момент для timer.js
@@ -1214,6 +1219,7 @@ async function lvGo(fen){ // подсказки только за ваш цве�
     const mp=+(l.match(/multipv (\d+)/)||[0,1])[1],m=l.match(/score (cp|mate) (-?\d+)/),d=+(l.match(/ depth (\d+)/)||[0,0])[1];
     if(!m||mp>n)return;lines[mp-1]={sc:tw*(m[1]=='cp'?+m[2]:Math.sign(+m[2])*(30000-2*Math.abs(+m[2]))),pv:l.match(/ pv (.+)$/)[1].trim().split(/\s+/),d};
     if(!early&&d>depth){depth=d;lvPhase('⚙ Считаю варианты (глубина '+d+')…')}
+    if(human&&!pc&&!stopSent&&obviousNow()){stopSent=true;LV.w.postMessage('stop')} // очевидный ход: не ждём полное время поиска
     if(!human&&!early&&d>=14&&mp==need){early=true;mark();lvShow(id,fen,lines,0)}}).then(best=>{clearTimeout(to);
     const L=lines.filter(Boolean);if(!L.length)return;
     if(id===LV.seq)mark();
@@ -1374,21 +1380,22 @@ async function maHint(id,fen,L,tw,g){ // подсказки: ходы, кото�
   L.forEach(x=>{x.loss=Math.min(1000,tw*(L[0].sc-x.sc));x.mp=pm.get(x.pv[0])||0});
   const thr=PC.eng=='hyb'?errThr(g,i,L,tw,endg,fen,elo):1e9,ps=planSync(g,i);
   const mu=x=>isAm()?amMul(fen,x.pv[0],tw*L[0].sc):PC.eng=='hyb'?styMul(PC.style,fen,x.pv[0],tw*L[0].sc,i):1;
+  const gapH=L[1]?clc(tw*(L[0].sc-L[1].sc)):9999,lastH=g.mv[i-1],recH=!!(lastH&&lastH.captured&&L[0].pv[0].slice(2,4)===lastH.to),obvH=L.length<2||gapH>=250||(recH&&gapH>=60); // очевидный ход
   const V1=isV1gaz(),bV=clc(tw*L[0].sc);let ek1=null;
   if(V1){if(g.v1a==null)g.v1a=g.moodAg!=null?g.moodAg:.85+.35*jit((g.seed||'')+'v1agr');const _c=new Chess(fen),_sd=_c.turn(),_bd=_c.board();for(let y=0;y<8;y++)for(let x=0;x<8;x++){const q=_bd[y][x];if(q&&q.type=='k'&&q.color!=_sd)ek1=[x,y]}}
   const v1Sac=x=>{try{return V1&&x.loss<=60&&bV>=-120&&isSac(fen,x.pv[0],2)}catch(e){return false}}; // корректную жертву v1gaz рассматривает всегда
   let pool=L.filter(x=>x.loss<=thr*mu(x)||v1Sac(x));if(!pool.length)pool=[L[0]];
   const have=new Set(L.map(x=>x.pv[0])),m1=r.moves[0],m2=r.moves[1];
   const doubt=!!m2&&(m1.p<.35||m1.p-m2.p<.1); // человеческая развилка — признак для таймера
-  if(PC.eng=='hyb'&&PC.mh>=60&&m1&&m1.p>=.45){ // главный интуитивный ход Maia: не промах ли это?
+  if(!obvH&&PC.eng=='hyb'&&PC.mh>=60&&m1&&m1.p>=.45){ // главный интуитивный ход Maia: не промах ли это?
     let x=L.find(y=>y.pv[0]===m1.uci);
     if(!x){const e=await sfMoveEval(fen,m1.uci,tw,id);if(id!==LV.seq||G!==g)return;
       if(e){e.mp=m1.p;e.loss=Math.min(1000,tw*(L[0].sc-e.sc));have.add(m1.uci);x=e}}
     if(x&&!pool.includes(x)&&(x.loss<=thr*mu(x)||(mu(x)>=.8&&mayMiss(g,fen,x,thr,tw))))pool.push(x)}
-  if(ps&&!have.has(ps.u)&&maLegal(fen).includes(ps.u)){have.add(ps.u); // следующий ход плана не попал в лучшие линии — оценим его отдельно
+  if(!obvH&&ps&&!have.has(ps.u)&&maLegal(fen).includes(ps.u)){have.add(ps.u); // следующий ход плана не попал в лучшие линии — оценим его отдельно
     const e=await sfMoveEval(fen,ps.u,tw,id);if(id!==LV.seq||G!==g)return;
     if(e){e.mp=pm.get(ps.u)||0;e.loss=Math.min(1000,tw*(L[0].sc-e.sc));if(e.loss<=Math.min(110,thr))pool.push(e)}}
-  if(PC.eng=='maia'){
+  if(PC.eng=='maia'&&!obvH){
     for(const m of r.moves.slice(0,3)){if(m.p<.08||have.has(m.uci))continue;have.add(m.uci);const e=await sfMoveEval(fen,m.uci,tw,id);if(id!==LV.seq||G!==g)return;
       if(e){e.mp=m.p;e.loss=Math.min(1000,tw*(L[0].sc-e.sc));pool.push(e)}}}
   const hc=hintChess(g,i,fen),ide=ideaSet(g,i),prev=i>=2?g.mv[i-2]:null,win=tw*L[0].sc>120,
@@ -1790,7 +1797,7 @@ function bookMove(s,i){ // следующий ход линии для стор�
 }
 function opCard(){
   const h=G.mv.slice(0,G.i).map(m=>m.san.replace(/[+#]/g,'')),rows=[];
-  for(const s of ['w','b']){const o=lineFor(s);if(!o)continue;
+  for(const s of ['w','b']){const o=lineFor(s);if(!o)continue;if(s!=G.me&&o===lineFor(G.me))continue; // та же линия у движка — второй строкой не дублируем
     const hid=!!PC.hideT&&G.play&&!opnPeek(),eng=G.mode=='eng',mine=s==G.me,who=mine?(PC[s=='w'?'ow':'ob']==='auto'?'Ваш дебют (авто)':'Ваш дебют'):'Дебют движка',sub=mine?'':' (по линии вашего дебюта)',
       t=opTrack(o,h),onMain=h.every((x,j)=>j>=o.l.length||x==o.l[j]);let col,txt; // opTrack учитывает все ветки OPX, как и bookMove
     if(t.dev>=0){col='#f7c631';txt='вне линии: на ходу '+ply(t.dev)+' сыграно '+h[t.dev]+(t.exp?' вместо '+t.exp:'')}
