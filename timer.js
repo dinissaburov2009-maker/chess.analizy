@@ -38,12 +38,39 @@ function tmElo(elo){
   return elo||1600}
 function prof(lv){const a=PROF_A;let k=1;while(k<a.length-1&&lv>a[k])k++;const f=Math.max(0,Math.min(1,(lv-a[k-1])/(a[k]-a[k-1]))),o={};
   for(const key in PROF)o[key]=PROF[key][k-1]+(PROF[key][k]-PROF[key][k-1])*f;return o}
+/* v1gaz — темп агрессора: быстро играет инициативу, шахи и жертвы «на вдохновении» (иногда смакует жертву паузой), дольше думает, когда стоит хуже или позиция запутана;
+   разгоняется после серии шахов и взятий, изредка торопится или залипает. Возвращает множитель времени. */
+function v1gBookMs(){ // пауза v1gaz в известной теории: по режиму, с разбросом
+  if(typeof isV1gaz!='function'||!isV1gaz()||typeof tcNow!='function')return 450+Math.random()*350;
+  const c=tcNow()[1]?tcNow()[3]:'rapid',r=Math.random(),q=r*r; // чаще быстро, изредка задумывается
+  return c=='bullet'?120+500*q:c=='blitz'?250+900*q:400+1800*q}
+function v1gTime(i,fen,m,ln,lines,gap,hardMid,ctl){
+  const sd=G.seed||'',r1=jit(fen+m.from+m.to+'v1a'+sd+i),r2=jit(fen+m.from+m.to+'v1b'+sd+i),
+    chk=/[+#]/.test(m.san),forcing=!!m.captured||chk,own=j=>{const x=G.mv[j];return !!x&&(!!x.captured||/[+#]/.test(x.san))},
+    evR=lines&&lines[0]&&lines[0].sc!=null?lines[0].sc:(G.R[i-1]&&G.R[i-1].l&&G.R[i-1].l.length?G.R[i-1].sc:null),
+    ev=evR!=null?(m.color=='w'?1:-1)*cpc(evR):0;
+  let k=ctl=='bullet'?.9:.78,sac=false; // в пуле статистика уже быстрая — не ускоряем вдвойнеtry{sac=isSac(fen,m.from+m.to+(m.promotion||''),2)}catch(e){}
+  if(chk)k*=.82;else if(m.captured)k*=.9;
+  if(sac)k*=r1<.65?.55:1.7; // жертва: чаще «вижу — играю», иногда смакует паузой
+  if(i<24&&(/[kq]/.test(m.flags||'')||('nb'.includes(m.piece)&&+m.from[1]==(m.color=='w'?1:8))))k*=.85; // развитие и рокировка — на автомате
+  if(!forcing&&!sac){
+    if(ev<=-120)k*=1.3; // стоит хуже и нет атаки: ищет контригру, защищаться не любит
+    if('nbrq'.includes(m.piece)&&(m.color=='w'?+m.to[1]<+m.from[1]:+m.to[1]>+m.from[1]))k*=1.2; // отход — думает дольше
+  }
+  if(ev>=250)k*=.8; // перевес — добивает быстро
+  if(ln.doubt||hardMid)k*=1.25; // запутанная позиция
+  if(own(i-2)&&own(i-4))k*=.85;else if(own(i-2))k*=.93; // «разогнался» после серии острых ходов
+  if(ctl=='rapid'&&(ln.doubt||hardMid||ev<=-120||sac))k*=1.3; // рапид: в критический момент думает глубже
+  if(ctl=='bullet'&&forcing&&!sac)k*=.85; // пуля: шахи и взятия — почти рефлекс
+  if(r2<.05)k*=.5;else if(r2>.965)k*=1.8; // порыв: сыграл мгновенно / залип
+  return Math.max(.35,Math.min(2.2,k));
+}
 function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» над ходом
   const [,base,inc,ctl]=tcNow(),u=ln.pv[0],ch=new Chess(fen),ch0=new Chess(fen),n=ch.moves().length,
     m=ch.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});
   if(!m)return 3;
-  const E=tmElo(elo),P=prof(E);
-  if(bookHas(i,m.san))return Math.max(.12,.3*P.bk*(.7+.6*jit(fen+u+'bk'+(G.seed||'')+i))); // теория: ход «из головы», без статистики
+  const E=tmElo(elo),P=prof(E),V1G=typeof isV1gaz=='function'&&isV1gaz();
+  if(bookHas(i,m.san))return Math.max(.12,.3*P.bk*(V1G?.8:1)*(.7+.6*jit(fen+u+'bk'+(G.seed||'')+i))); // теория: ход «из головы», без статистики
   const left=base&&G.ck?G.ck[m.color]/1000:0,thr=Math.max(25,base*.2),low=base&&left<Math.max(15,base*.15),
     rush=base&&G.ck?Math.max(0,Math.min(1,left/thr)):1, // 1 — времени вдоволь, к 0 — цейтнот
     jt=jit(fen+u+(G.seed||'')),last=G.mv[i-1],recap=!!(last&&last.captured&&m.captured&&last.to==m.to),pl=planned(i,u,ln);
@@ -72,7 +99,7 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
   }
   { // «живой» слой: нормальный шум, память партии, сюрпризы, шахи, редкие провалы внимания (всё стабильно для позиции)
     const sd=G.seed||'',a=Math.max(.001,jit(fen+u+'z1'+sd+i)),z=Math.sqrt(-2*Math.log(a))*Math.cos(6.2832*jit(fen+u+'z2'+sd+i)),
-      lv=E,sig=P.sig*(fromStat?.6:1),pt=G.tt&&G.tt[i-2],
+      lv=E,sig=P.sig*(fromStat?.6:1)*(V1G?1.25:1),pt=G.tt&&G.tt[i-2],
       lu=last?last.from+last.to+(last.promotion||''):'',pr=G.R[i-1],
       surprise=!!(lu&&pr&&pr.l&&pr.l.length>=2&&!pr.l.some(x=>x.pv&&x.pv[0]===lu)); // соперник сыграл не то, что ждали
     if(!pl&&!recap)t*=Math.exp(sig*Math.max(-1.6,Math.min(1.6,z)));
@@ -84,13 +111,14 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
     if(!recap&&ch0.in_check())t*=.65; // шах: варианты ограничены
     if(!pl&&!recap&&!low&&ctl!='bullet'&&n>8&&(ln.doubt||n>24)&&jit(fen+'dst'+sd)<(ctl=='blitz'?.012:.025)*P.dst)t=Math.max(t,(ctl=='blitz'?5:10)+(ctl=='blitz'?5:15)*jit(fen+'dst2'+sd)); // отвлёкся или завис
   }
+  if(V1G&&!pl&&!recap&&!low)t*=v1gTime(i,fen,m,ln,lines,gap,hardMid,ctl);
   let hardT=0; // отдельная пауза: не входит в темп партии, чтобы не замедлять следующие ходы
   // подсказки: над жертвой и трудным единственным ходом человек думает дольше (не в цейтноте и не всегда)
   if(k===0&&lines&&lines.length&&!pl&&!recap&&!low&&ctl!='bullet'&&!/#/.test(m.san)){
     const sac=isSac(fen,u,2),only=!m.captured&&!/[+#]/.test(m.san)&&gap!=null&&gap>=150&&num>8;
     if(sac||only){const r=jit(fen+u+'hard'+(G.seed||'')),q=ctl=='blitz'?.45:1;
-      if(r>.2){ // в 20% случаев ход «виден сразу»
-        const think=((sac?4:3)+(sac?5:4)*jit(fen+u+'hard2'+(G.seed||'')))*q*(ln.mp>=.6?.5:1);
+      if(r>(V1G?.6:.2)){ // в 20% случаев ход «виден сразу» (у v1gaz — в 60%)
+        const think=((sac?4:3)+(sac?5:4)*jit(fen+u+'hard2'+(G.seed||'')))*q*(ln.mp>=.6?.5:1)*(V1G?.6:1);
         hardT=think}}
   }
   { // факторы позиции и партии (после «живого слоя»; не трогают план, размен и единственный ход)
@@ -810,18 +838,44 @@ lvShow=function(id,fen,lines,elo,tsc){
       for(const [ln,nm] of arr){const mv=ln.split(' ');for(let k=1;k<=mv.length;k++){const p=mv.slice(0,k).join(' ');if(!bkn.has(p))bkn.set(p,nm)}}}
     const n=bkn.get(line);return n?(typeof ruOpn=='function'?ruOpn(n):n):'';
   }
+  /* v1gaz — вкус к дебютам по названию: 0 — не играет вовсе (медленные, закрытые, «ничейные»), >1 — любимые острые и гамбиты */
+  const V1BAN=/Лондон|Колле|Торре|Каталон|Рети|Цукерторт|Ларсен|Гроба|Польск|Венгерск|пианиссимо|Берлин|Петрова|Русская партия|Закрыт|Алапин|Славянск|Мерана|Староиндийск|Хамелеон|Отказанный ферзевый|Ферзевый гамбит: отказанный|обмен|Обмен|Скандинавск.*Основн/,
+    V1GAM=/гамбит/i,V1AGR=/Эванс|Датск|Королевск\w* гамбит|Смита|Блэкмар|жарен|Печен|двух коней|Шотландск|Венск|Итальянск|Джуоко пьяно|Дракон|Найдорф|Шевенинген|Сицилианск|Алехин|Грюнфельд|Бенони|Бенко|Тромповск|Королевск\w*-индийск|Центральн|Латвийск|Алиен|Слонов|Будапешт|Атака/i,
+    V1MEH=/Каро-Канн|Французск|Ньюлайн|Английск|Голландск|Берд/i;
+  function v1gOpn(names){
+    if(!names||!names.length)return 1;let best=0;
+    for(const n of names){let k;
+      if(V1BAN.test(n))k=0;
+      else{k=1;if(V1GAM.test(n)&&!/Ферзевый гамбит/i.test(n))k*=3;if(V1AGR.test(n))k*=2;if(V1MEH.test(n))k*=.5}
+      if(k>best)best=k}
+    return best}
+  /* v1gaz — постоянный репертуар: по 3 дебюта на цвет; в начале партии одна из подходящих веток выбирается по весу (стабильно внутри партии) */
+  const REP={w:[{n:'Гамбит Эванса',wt:3,l:'e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 exd4 O-O'},
+    {n:'Королевский гамбит',wt:2,l:'e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5 Nf6'},
+    {n:'Гамбит Смита–Морры',wt:2,l:'e4 c5 d4 cxd4 c3 dxc3 Nxc3 Nc6 Nf3 d6 Bc4 e6 O-O Nf6'}],
+   b:[{n:'Сицилианская (Найдорф)',wt:3,l:'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5'},
+    {n:'Королевско-индийская',wt:2,l:'d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5'},
+    {n:'Гамбит Бенко',wt:2,l:'d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 Bxa6 Nc3 d6'}]};
+  for(const s in REP)REP[s].forEach(r=>{r.l=r.l.split(' ')});
+  function repNext(side,h){ // следующий ход репертуара для истории h (SAN без +/#) или null
+    const c=REP[side].filter(r=>r.l.length>h.length&&h.every((s,j)=>r.l[j]===s));if(!c.length)return null;
+    let k=jit((G.seed||'')+'rep'+side)*c.reduce((a,r)=>a+r.wt,0),r=c[c.length-1];
+    for(const x of c){k-=x.wt;if(k<=0){r=x;break}}
+    return r.l[h.length]}
   function items(i,side){ // все ходы теории стороны side в позиции i: [{san,u,w,names,col}] по убыванию «популярности»
     const fen=G.fen[i];if(fen.split(' ')[1]!==side)return [];
-    const h=histOf(i),hk=h.join(' '),key=side+'|'+hk+'|'+BK.nm.size;
+    const h=histOf(i),hk=h.join(' '),v1=typeof isV1gaz=='function'&&isV1gaz(),key=side+'|'+hk+'|'+BK.nm.size+'|'+(v1?1:0);
     let r=cache.get(key);if(r)return r;
-    const map=new Map(),add=(san,w,nm)=>{const e=map.get(san)||{san,w:0,names:[]};e.w+=w;if(nm&&!e.names.includes(nm))e.names.push(nm);map.set(san,e)};
+    const map=new Map(),add=(san,w,nm,own)=>{const e=map.get(san)||{san,w:0,names:[]};e.w+=w;if(nm&&!e.names.includes(nm))e.names.push(nm);if(own)e.own=true;map.set(san,e)};
     const pk=opPosKey(fen);
     for(const o of OPN){if(o.s!==side)continue;const t=opTrack(o,h);if(t.dev>=0||t.done)continue; // свои дебюты: все ветки и перестановки ходов
-      const all=opMap(o).all.get(pk);if(all)for(const s of all)add(s,3,o.n)}
+      const all=opMap(o).all.get(pk);if(all)for(const s of all)add(s,3,o.n,1)}
     const nx=BK.nx.get(hk);
     if(nx)for(const [s,c] of nx)add(s,c,bkName(hk?hk+' '+s:s));
     const ch=new Chess(fen);r=[];
     for(const e of map.values()){const m=ch.move(e.san,{sloppy:true});if(!m)continue;ch.undo();e.san=m.san;e.u=uOf(m);r.push(e)}
+    if(v1){const q=r.map(e=>({e,v:e.own?1:v1gOpn(e.names)})).filter(x=>x.v>0); // v1gaz: скучные дебюты убираем (свои выбранные линии не трогаем), острые усиливаем
+      if(q.length)r=q.map(x=>{x.e.w*=x.v;return x.e})}
     r.sort((a,b)=>b.w-a.w);
     const top=r.length?r[0].w:0;r=r.filter(x=>x.w>=top*.1).slice(0,6);
     r.forEach((x,k)=>x.col=COL[k%COL.length]);
@@ -830,6 +884,8 @@ lvShow=function(id,fen,lines,elo,tsc){
   function pick(s,i){ // ход бота по теории; null — теория кончилась (дальше думает Maia)
     if(!G||G.mode!=='eng'||s===G.me||PC.theory===false)return null;
     const fen=G.fen[i],sd=G.seed||'';
+    if(typeof isV1gaz=='function'&&isV1gaz()){const san=repNext(s,histOf(i)); // свой репертуар; после 8-го полухода изредка путает/уходит сам
+      if(san&&!(i>=8&&jit(fen+sd+'repf')<.12)){const mv=new Chess(fen).move(san,{sloppy:true});if(mv)return mv}}
     if(i>=10&&jit(fen+sd+'thx')<Math.min(.6,(i-8)*.07))return null; // живой игрок иногда сам уходит из теории
     const l=items(i,s);if(!l.length)return null;
     const T=Math.max(.35,(PC.mt||100)/100),w=l.map(x=>Math.pow(x.w,1/T)),sum=w.reduce((a,b)=>a+b,0);
