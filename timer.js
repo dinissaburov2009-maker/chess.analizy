@@ -4,14 +4,14 @@ const TCS={'0':['Без часов',0,0,'rapid'],'1+0':['Пуля 1+0',60,0,'bul
 let TIMES=null;fetch('times.json').then(r=>r.ok?r.json():null).then(j=>{TIMES=j}).catch(()=>{});
 const tcNow=()=>TCS[PC.tc]||TCS['0'];
 
-/* Распределение времени хода: v — 3 значения (старый формат: низ, середина, верх) или 9 перцентилей QP (новый, с «хвостом» долгих раздумий) */
-const QP=[.02,.1,.25,.4,.5,.6,.75,.9,.98];
-function tq(v,u){
+/* Распределение времени хода: v — 3 значения (старый формат: низ, середина, верх) или 9 перцентилей tmQP (новый, с «хвостом» долгих раздумий) */
+const tmQP=[.02,.1,.25,.4,.5,.6,.75,.9,.98];
+function tmQuant(v,u){
   if(v.length<9)return u<.5?v[0]+(v[1]-v[0])*u*2:v[1]+(v[2]-v[1])*(u-.5)*2;
-  if(u<=QP[0])return v[0];
-  if(u>=QP[8])return v[8]+(v[8]-v[7])*1.5*(u-QP[8])/(1-QP[8]); // редкий хвост: чуть дольше 98-го перцентиля
-  let k=1;while(k<8&&u>QP[k])k++;
-  return v[k-1]+(v[k]-v[k-1])*(u-QP[k-1])/(QP[k]-QP[k-1]);
+  if(u<=tmQP[0])return v[0];
+  if(u>=tmQP[8])return v[8]+(v[8]-v[7])*1.5*(u-tmQP[8])/(1-tmQP[8]); // редкий хвост: чуть дольше 98-го перцентиля
+  let k=1;while(k<8&&u>tmQP[k])k++;
+  return v[k-1]+(v[k]-v[k-1])*(u-tmQP[k-1])/(tmQP[k]-tmQP[k-1]);
 }
 const planned=(i,u,ln)=>!!(ln.fromPlan||(G.plan&&G.plan.at===i&&G.plan.u&&G.plan.u[0]===u)); // ход продолжает задуманный план (G.plan={at:индекс позиции,u:[uci,…]})
 const cpc=v=>Math.max(-1000,Math.min(1000,v||0));
@@ -27,14 +27,14 @@ const PROF_A=[1000,1400,1800,2200,2800],PROF={
   obv:[1.25,1.1,1,.85,.7],   // очевидные ходы: взятие в ответ, шах, единственный ход
   bk:[1.8,1.4,1,.8,.6]};     // теория: ход «из головы»
 /* Реальная сила игрока для темпа. Для Maia+Stockfish её задаёт порог ошибки (RTAB в index.html), а не номер сети Maia: Maia 1900 с порогом 72 играет на ≈2000 Chess.com.
-   Статистика times.json — с Lichess, где рейтинги выше: LICH — поправка Chess.com → Lichess. */
-const RT=[[1000,260],[1200,200],[1500,140],[1800,95],[2000,75],[2200,35]],LICH=200;
+   Статистика times.json — с Lichess, где рейтинги выше: tmLICH — поправка Chess.com → Lichess. */
+const tmRT=[[1000,260],[1200,200],[1500,140],[1800,95],[2000,75],[2200,35]],tmLICH=200;
 function tmElo(elo){
   if(elo===0)return 2800;
   if(PC.rating==null&&PC.eng=='hyb'&&PC.mh>0){const h=PC.mh;
-    if(h>=RT[0][1])return RT[0][0];
-    if(h<=RT[5][1])return Math.min(2600,2200+(RT[5][1]-h)*8);
-    for(let k=0;k<5;k++)if(h<=RT[k][1]&&h>=RT[k+1][1]){const f=(RT[k][1]-h)/(RT[k][1]-RT[k+1][1]);return RT[k][0]+f*(RT[k+1][0]-RT[k][0])}}
+    if(h>=tmRT[0][1])return tmRT[0][0];
+    if(h<=tmRT[5][1])return Math.min(2600,2200+(tmRT[5][1]-h)*8);
+    for(let k=0;k<5;k++)if(h<=tmRT[k][1]&&h>=tmRT[k+1][1]){const f=(tmRT[k][1]-h)/(tmRT[k][1]-tmRT[k+1][1]);return tmRT[k][0]+f*(tmRT[k+1][0]-tmRT[k][0])}}
   return elo||1600}
 function prof(lv){const a=PROF_A;let k=1;while(k<a.length-1&&lv>a[k])k++;const f=Math.max(0,Math.min(1,(lv-a[k-1])/(a[k]-a[k-1]))),o={};
   for(const key in PROF)o[key]=PROF[key][k-1]+(PROF[key][k]-PROF[key][k-1])*f;return o}
@@ -51,9 +51,9 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
   let t=null,fromStat=false;
   if(TIMES){
     const kind=n==1?'o':recap?'r':m.captured?'c':/[+#]/.test(m.san)?'h':'q',
-      num=+fen.split(' ')[5],ph=num<=8?'a':num<=30?'b':'c',LR=TIMES._lv||[1100,1900],lv=Math.max(LR[0],Math.min(LR[1],Math.round((elo===0?LR[1]:E+LICH)/100)*100)),p=ctl+'|'+lv,
+      num=+fen.split(' ')[5],ph=num<=8?'a':num<=30?'b':'c',LR=TIMES._lv||[1100,1900],lv=Math.max(LR[0],Math.min(LR[1],Math.round((elo===0?LR[1]:E+tmLICH)/100)*100)),p=ctl+'|'+lv,
       v=TIMES[[p,kind,ph,n<=25?0:1,low?1:0].join('|')]||TIMES[[p,kind,ph].join('|')]||TIMES[p];
-    if(v){t=tq(v,jt);fromStat=true;
+    if(v){t=tmQuant(v,jt);fromStat=true;
       const res=TIMES._res!=null?TIMES._res:1; // шаг данных: 1 — целые секунды (старый файл, выгрузка Lichess), 0.01 — сотые доли
       if(res>=1){const dq=jit(fen+u+'dq'+(G.seed||'')+i);t=t<.5?.15+.65*dq:Math.max(.2,t+(dq-.5)*res)} // целая секунда на деле от 0,5 до 1,5: размазываем внутри
     }

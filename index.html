@@ -12,6 +12,156 @@ window.addEventListener('error',function(e){show('ERR: '+e.message+' @'+String(e
 window.addEventListener('unhandledrejection',function(e){show('PROMISE: '+(e.reason&&e.reason.message||e.reason))})})();</script>
 <script src="coi-serviceworker.js"></script>
 <script src="chess.min.js"></script>
+<script>/* русские названия дебютов */
+/* ruOpn(name) — русское название дебюта из английского названия базы Lichess.
+   Готовые переводы для известных дебютов + правила для остальных; совсем редкие слова
+   транслитерируются приблизительно. Кэш внутри. Английское название остаётся в данных (для экспорта PGN),
+   русское показывается только на экране. */
+(function(root){
+'use strict';
+// ---- полные названия: семейства и устоявшиеся линии ----
+const FULL={
+"King's Pawn Game":"Дебют королевской пешки","King's Pawn":"Дебют королевской пешки","Queen's Pawn Game":"Дебют ферзевой пешки","Queen's Pawn":"Дебют ферзевой пешки",
+"Sicilian Defense":"Сицилианская защита","French Defense":"Французская защита","Caro-Kann Defense":"Защита Каро-Канн","Scandinavian Defense":"Скандинавская защита",
+"Pirc Defense":"Защита Пирца","Alekhine Defense":"Защита Алёхина","Modern Defense":"Современная защита","Philidor Defense":"Защита Филидора",
+"Nimzowitsch Defense":"Защита Нимцовича","Owen Defense":"Защита Овена","St. George Defense":"Защита Сент-Джордж","Hungarian Defense":"Венгерская защита",
+"Ruy Lopez":"Испанская партия","Italian Game":"Итальянская партия","Scotch Game":"Шотландская партия","Vienna Game":"Венская партия",
+"Russian Game":"Русская партия","Petrov's Defense":"Защита Петрова","Four Knights Game":"Партия четырёх коней","Three Knights Opening":"Дебют трёх коней",
+"Two Knights Defense":"Защита двух коней","Bishop's Opening":"Дебют слона","Center Game":"Центральная партия","Ponziani Opening":"Дебют Понциани",
+"King's Gambit":"Королевский гамбит","King's Gambit Accepted":"Принятый королевский гамбит","King's Gambit Declined":"Отказанный королевский гамбит",
+"Danish Gambit":"Датский гамбит","Evans Gambit":"Гамбит Эванса","Latvian Gambit":"Латвийский гамбит","Elephant Gambit":"Слоновий гамбит",
+"Queen's Gambit":"Ферзевый гамбит","Queen's Gambit Accepted":"Принятый ферзевый гамбит","Queen's Gambit Declined":"Отказанный ферзевый гамбит",
+"Slav Defense":"Славянская защита","Semi-Slav Defense":"Полуславянская защита","Nimzo-Indian Defense":"Нимцо-индийская защита",
+"Queen's Indian Defense":"Ферзевоиндийская защита","King's Indian Defense":"Староиндийская защита","King's Indian Attack":"Староиндийская атака",
+"Old Indian Defense":"Старая индийская защита","Bogo-Indian Defense":"Богоиндийская защита","Indian Defense":"Индийская защита",
+"Grünfeld Defense":"Защита Грюнфельда","Grunfeld Defense":"Защита Грюнфельда","Benoni Defense":"Защита Бенони","Benko Gambit":"Гамбит Бенко",
+"Catalan Opening":"Каталонское начало","Dutch Defense":"Голландская защита","English Opening":"Английское начало","Réti Opening":"Дебют Рети","Reti Opening":"Дебют Рети",
+"Zukertort Opening":"Дебют Цукерторта","Bird Opening":"Дебют Бёрда","London System":"Система Лондон","Colle System":"Система Колле",
+"Trompowsky Attack":"Атака Тромповского","Torre Attack":"Атака Торре","Blackmar-Diemer Gambit":"Гамбит Блэкмара–Димера","Budapest Defense":"Будапештский гамбит",
+"Polish Opening":"Польский дебют","Grob Opening":"Дебют Гроба","Larsen Opening":"Дебют Ларсена","Nimzo-Larsen Attack":"Атака Нимцовича–Ларсена","Sokolsky Opening":"Дебют Сокольского",
+"Hungarian Opening":"Венгерский дебют","Giuoco Piano":"Джуоко пьяно","Giuoco Pianissimo":"Джуоко пианиссимо","Scholar's Mate":"Детский мат","Fried Liver Attack":"Атака жареной печени",
+"Dragon Variation":"Вариант Дракона","Accelerated Dragon":"Ускоренный Дракон","Hyper-Accelerated Dragon":"Гипер-ускоренный Дракон","Yugoslav Attack":"Югославская атака",
+"Main Line":"Основная линия","Mainline":"Основная линия","Anti-Sicilian":"Анти-сицилианская","Wayward Queen Attack":"Атака блуждающего ферзя","Kiddie Countergambit":"Детский контргамбит",
+"Fianchetto Variation":"Вариант с фианкетто","Exchange Variation":"Вариант размена","Advance Variation":"Вариант с продвижением","Tarrasch Variation":"Вариант Тарраша",
+"Delayed Exchange":"Отложенный размен","Open Variation":"Открытый вариант","Closed Variation":"Закрытый вариант","Closed Sicilian":"Закрытая сицилианская",
+"Open Sicilian":"Открытая сицилианская","Alapin Sicilian":"Сицилианская Алапина","Modern Variation":"Современный вариант","Classical Variation":"Классический вариант",
+"Orthodox Defense":"Ортодоксальная защита","Normal Variation":"Нормальный вариант","Berlin Defense":"Берлинская защита","Marshall Attack":"Атака Маршалла",
+"Cambridge Springs Defense":"Кембридж-Спрингс","Lasker Defense":"Защита Ласкера","Tartakower Defense":"Защита Тартаковера","Meran Variation":"Меранский вариант",
+"Anti-Moscow Gambit":"Анти-московский гамбит","Botvinnik System":"Система Ботвинника","Noteboom Variation":"Вариант Нотебоома","Chameleon Variation":"Вариант «Хамелеон»",
+"Four Pawns Attack":"Атака четырёх пешек","Sämisch Variation":"Вариант Земиша","Saemisch Variation":"Вариант Земиша","Mar del Plata Variation":"Вариант Мар-дель-Плата",
+"Bayonet Attack":"Атака «Штык»","Hedgehog":"Ёж","Maróczy Bind":"Связка Марошци","Maroczy Bind":"Связка Марошци","Smith-Morra Gambit":"Гамбит Смита–Морры",
+"Grand Prix Attack":"Атака Гран-при","Rossolimo Variation":"Вариант Россолимо","Moscow Variation":"Московский вариант","Sozin Attack":"Атака Созина",
+"Richter-Rauzer Attack":"Атака Рихтера–Раузера","English Attack":"Английская атака","Poisoned Pawn Variation":"Вариант «отравленной пешки»","Poisoned Pawn":"Отравленная пешка",
+"Alien Gambit":"Гамбит Алиен","Sicilian Invitation":"Сицилианское приглашение","Scandinavian Defense: Main Line":"Скандинавская защита: основная линия","Center Counter":"Центральный контрвыпад","Center Counter Defense":"Скандинавская защита",
+"Bongcloud Attack":"Бонгклауд","Orangutan":"Орангутанг","Sicilian Defense: Smith-Morra Gambit":"Сицилианская защита: гамбит Смита–Морры"
+};
+// ---- имена собственные (родительный падеж: «вариант Найдорфа») ----
+const NM={
+"Najdorf":"Найдорфа","Dragon":"Дракона","Scheveningen":"Схевенингена","Taimanov":"Тайманова","Kan":"Кана","Sveshnikov":"Свешникова","Lasker-Pelikan":"Ласкера–Пеликана","Pelikan":"Пеликана",
+"Richter":"Рихтера","Rauzer":"Раузера","Sozin":"Созина","Velimirovic":"Велимировича","Keres":"Кереса","Boleslavsky":"Болеславского","Rossolimo":"Россолимо",
+"Alapin":"Алапина","Morra":"Морры","Smith":"Смита","Marshall":"Маршалла","Steinitz":"Стейница","Schliemann":"Шлимана","Jaenisch":"Яниша","Morphy":"Морфи","Chigorin":"Чигорина","Breyer":"Брейера",
+"Zaitsev":"Зайцева","Anderssen":"Андерсена","Tarrasch":"Тарраша","Winawer":"Винавера","Rubinstein":"Рубинштейна","Panov":"Панова","Botvinnik":"Ботвинника","Karpov":"Карпова",
+"Bronstein":"Бронштейна","Larsen":"Ларсена","Gurgenidze":"Гургенидзе","Mieses":"Мизеса","Kotroc":"Котрока","Saemisch":"Земиша","Sämisch":"Земиша","Averbakh":"Авербаха","Petrosian":"Петросяна",
+"Capablanca":"Капабланки","Lasker":"Ласкера","Tartakower":"Тартаковера","Ragozin":"Рагозина","Alekhine":"Алёхина","Spassky":"Спасского","Fischer":"Фишера","Evans":"Эванса","Pirc":"Пирца",
+"Ufimtsev":"Уфимцева","Nimzowitsch":"Нимцовича","Hübner":"Хюбнера","Huebner":"Хюбнера","Reti":"Рети","Réti":"Рети","Zukertort":"Цукерторта","Bird":"Бёрда","Colle":"Колле","Torre":"Торре",
+"Trompowsky":"Тромповского","Blackmar":"Блэкмара","Diemer":"Димера","Grob":"Гроба","Sokolsky":"Сокольского","Wade":"Уэйда","Fajarowicz":"Файаровича","Albin":"Альбина","Chigorin's":"Чигорина",
+"Petrov":"Петрова","Petroff":"Петрова","Ponziani":"Понциани","Bishop":"слона","Danish":"Датский","Halloween":"Хэллоуин","Frankenstein-Dracula":"Франкенштейна–Дракулы","Max Lange":"Макса Ланге",
+"Lange":"Ланге","Cunningham":"Каннингема","Bird's":"Бёрда","Hennig-Schara":"Хеннига–Шары","Schara-Hennig":"Шары–Хеннига","Janowski":"Яновского","Marshall's":"Маршалла","Winawer's":"Винавера",
+"Rubinstein's":"Рубинштейна","Paulsen":"Паульсена","Löwenthal":"Левенталя","Kieseritzky":"Кизерицкого","Muzio":"Музио","Allgaier":"Алльгайера","Hanstein":"Ганштейна","Fischer's":"Фишера",
+"Berlin":"Берлинская","Moscow":"Московский","Meran":"Меран","Semi-Meran":"Полу-Меран","Stoltz":"Штольца","Shabalov":"Шабалова","Reynolds":"Рейнолдса","Anti-Meran":"Анти-Меран",
+"Geller":"Геллера","Sicilian":"Сицилианская","Yugoslav":"Югославская","Soltis":"Солтиса","Fianchetto":"фианкетто","Hungarian":"Венгерская","Najdorf's":"Найдорфа","Poisoned":"отравленной",
+"Ruy":"Руя","Lopez":"Лопеса","Bogoljubov":"Богольюбова","Bogoljubow":"Богольюбова","Bogo":"Бого","Nimzo":"Нимцо","Torre's":"Торре","Mason":"Мэсона","Staunton":"Стаунтона","Kasparov":"Каспарова",
+"Anand":"Ананда","Carlsen":"Карлсена","Kramnik":"Крамника","Tal":"Таля","Smyslov":"Смыслова","Euwe":"Эйве","Pillsbury":"Пилсбери","Rubinstein-Zukertort":"Рубинштейна–Цукерторта",
+"Vienna":"Венский","Tennison":"Теннисона","Lisitsin":"Лисицина","Lisitsyn":"Лисицына","Dunst":"Дунста","Saragossa":"Сарагоссы","Ware":"Уэра","Amar":"Амара","Clemenz":"Клеменца",
+"Mieses-Kotroc":"Мизеса–Котрока","Krejcik":"Крейчика","Barnes":"Барнса","Sodium Attack":"Натриевая атака","Basman":"Басмана","Hippopotamus":"Бегемот","Kadas":"Кадаша",
+"Lemming":"Лемминг","Hanham":"Хэнхэма","Bowdler":"Боудлера","Stanley":"Стэнли","Nimzovich":"Нимцовича","Sicilian-Dutch":"Сицилианско-голландская","Hodgson":"Ходжсона","Jobava":"Джобава","Veresov":"Вересова","Stonewall":"Стоунволл","Koltanowski":"Колтановского",
+"Kangaroo":"Кенгуру","Mikenas":"Микенаса","Czech":"Чешская","Benoni":"Бенони","Benko":"Бенко","Volga":"Волжский","Schmid":"Шмида","Tchigorin":"Чигорина","Hübsch":"Хюбша"
+};
+// ---- прилагательные: [муж., жен., ср.] ----
+const AJ={
+"Classical":["классический","классическая","классическое"],"Modern":["современный","современная","современное"],"Closed":["закрытый","закрытая","закрытое"],"Open":["открытый","открытая","открытое"],
+"Old":["старый","старая","старое"],"New":["новый","новая","новое"],"Sicilian":["сицилианский","сицилианская","сицилианское"],"French":["французский","французская","французское"],
+"Italian":["итальянский","итальянская","итальянское"],"Scotch":["шотландский","шотландская","шотландское"],"Spanish":["испанский","испанская","испанское"],"English":["английский","английская","английское"],
+"Dutch":["голландский","голландская","голландское"],"Berlin":["берлинский","берлинская","берлинское"],"Vienna":["венский","венская","венское"],"Danish":["датский","датская","датское"],
+"Latvian":["латвийский","латвийская","латвийское"],"Polish":["польский","польская","польское"],"Hungarian":["венгерский","венгерская","венгерское"],"Russian":["русский","русская","русское"],
+"Slav":["славянский","славянская","славянское"],"Slavic":["славянский","славянская","славянское"],"Catalan":["каталонский","каталонская","каталонское"],"Indian":["индийский","индийская","индийское"],
+"Czech":["чешский","чешская","чешское"],"Scandinavian":["скандинавский","скандинавская","скандинавское"],"Moscow":["московский","московская","московское"],"Leningrad":["ленинградский","ленинградская","ленинградское"],
+"Yugoslav":["югославский","югославская","югославское"],"Orthodox":["ортодоксальный","ортодоксальная","ортодоксальное"],"Normal":["нормальный","нормальная","нормальное"],"Symmetrical":["симметричный","симметричная","симметричное"],
+"Accepted":["принятый","принятая","принятое"],"Declined":["отказанный","отказанная","отказанное"],"Refused":["отказанный","отказанная","отказанное"],"Delayed":["отложенный","отложенная","отложенное"],
+"Deferred":["отложенный","отложенная","отложенное"],"Accelerated":["ускоренный","ускоренная","ускоренное"],"Hyper-Accelerated":["гипер-ускоренный","гипер-ускоренная","гипер-ускоренное"],"Main":["основной","основная","основное"],
+"Alternative":["альтернативный","альтернативная","альтернативное"],"Central":["центральный","центральная","центральное"],"Double":["двойной","двойная","двойное"],"Reversed":["обращённый","обращённая","обращённое"],
+"Neo-":["нео","нео","нео"],"Standard":["стандартный","стандартная","стандартное"],"Mainline":["основной","основная","основное"],"Hedgehog":["ёж","ёж","ёж"],"Anti":["анти","анти","анти"],
+"Sharp":["острый","острая","острое"],"Quiet":["тихий","тихая","тихое"],"Positional":["позиционный","позиционная","позиционное"],"Rare":["редкий","редкая","редкое"],"Early":["ранний","ранняя","раннее"],
+"Kings":["королевский","королевская","королевское"],"Queens":["ферзевый","ферзевая","ферзевое"],"King's":["королевский","королевская","королевское"],"Queen's":["ферзевый","ферзевая","ферзевое"],
+"Bishop's":["слоновый","слоновая","слоновое"],"Knight's":["коневой","коневая","коневое"],"Two":["двух","двух","двух"],"Three":["трёх","трёх","трёх"],"Four":["четырёх","четырёх","четырёх"],
+"Fianchetto":["с фианкетто","с фианкетто","с фианкетто"],"Exchange":["вариант размена","вариант размена","вариант размена"],"Advance":["с продвижением","с продвижением","с продвижением"],
+"Semi":["полу","полу","полу"],"Austrian":["австрийский","австрийская","австрийское"],"German":["немецкий","немецкая","немецкое"],"Swedish":["шведский","шведская","шведское"],"Norwegian":["норвежский","норвежская","норвежское"],"Belgian":["бельгийский","бельгийская","бельгийское"],"Portuguese":["португальский","португальская","португальское"],"Counter":["встречный","встречная","встречное"],"Gambit":["гамбит","гамбит","гамбит"]
+};
+// ---- существительные: [ru, род 0=м,1=ж,2=ср] ----
+const NN={"Variation":["вариант",0],"Variations":["варианты",0],"Defense":["защита",1],"Defence":["защита",1],"Attack":["атака",1],"Gambit":["гамбит",0],"System":["система",1],
+"Line":["линия",1],"Opening":["дебют",0],"Game":["партия",1],"Countergambit":["контргамбит",0],"Structure":["структура",1],"Setup":["схема",1],"Formation":["построение",2],
+"Pawn":["пешка",1],"Knight":["конь",0],"Knights":["коней",0],"Bishop":["слон",0],"Queen":["ферзь",0],"King":["король",0],"Rook":["ладья",1],"Bind":["связка",1],"Trap":["ловушка",1],"Mate":["мат",0],"Sacrifice":["жертва",1]};
+// ---- прочие слова ----
+const WD={"with":"с","without":"без","and":"и","the":"","of":"","in":"в","on":"на","to":"к","for":"для","by":"от","vs":"против","versus":"против","Accepted":"принятый","Declined":"отказанный",
+"Fianchetto":"фианкетто","Exchange":"размен","Advance":"продвижение","Reversed":"с обращёнными цветами","Deferred":"отложенный","Delayed":"отложенный","Rare":"редкая","Unnamed":"без названия","Invitation":"приглашение","Nimzo-Indian":"нимцо-индийская","Queen's-Indian":"ферзевоиндийская","King's-Indian":"староиндийская",
+"Pawn":"пешка","Pawns":"пешки","Knight":"конь","Knights":"кони","Bishop":"слон","Bishops":"слоны","Queen":"ферзь","Rook":"ладья","King":"король","Kingside":"королевский фланг","Queenside":"ферзевый фланг",
+"Attack":"атака","Variation":"вариант","Line":"линия","Move":"ход","Sidelines":"боковые линии","Sideline":"боковая линия","Other":"прочие","Others":"прочие","Opening":"дебют","Game":"партия","Defense":"защита",
+"Gambit":"гамбит","System":"система","Counter":"контр","Countergambit":"контргамбит","Wing":"фланговый","Center":"центр","Centre":"центр","Central":"центральный","Double":"двойной","Triple":"тройной","Early":"ранний"};
+const MAP=[["sch","ш"],["tsch","ч"],["tch","ч"],["ch","ч"],["sh","ш"],["zh","ж"],["kh","х"],["ts","ц"],["ph","ф"],["th","т"],["ck","к"],["qu","кв"],["ee","и"],["oo","у"],["ou","у"],["ei","ей"],["ai","ай"],["ie","и"],["ey","ей"],["ay","ей"],
+ ["a","а"],["b","б"],["c","к"],["d","д"],["e","е"],["f","ф"],["g","г"],["h","х"],["i","и"],["j","дж"],["k","к"],["l","л"],["m","м"],["n","н"],["o","о"],["p","п"],["q","к"],["r","р"],["s","с"],["t","т"],["u","у"],["v","в"],["w","в"],["x","кс"],["y","и"],["z","з"],
+ ["ä","е"],["ö","ё"],["ü","ю"],["é","е"],["è","е"],["ó","о"],["ñ","нь"],["š","ш"],["ć","ч"],["č","ч"],["ž","ж"],["'",""]];
+function translit(w){let s=w.toLowerCase(),o='';for(let i=0;i<s.length;){let hit=false;for(const [a,b] of MAP){if(s.startsWith(a,i)){o+=b;i+=a.length;hit=true;break}}if(!hit){o+=s[i];i++}}return o.charAt(0).toUpperCase()+o.slice(1)}
+const cap=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s;
+function gen(tok){ // имя в родительном падеже (с дефисами: «Рихтера–Раузера»)
+  if(NM[tok])return NM[tok];
+  if(tok.includes('-')){const p=tok.split('-');if(p.every(x=>NM[x]||/^[A-ZÄÖÜÉ]/.test(x)))return p.map(x=>NM[x]||translit(x)).join('–')}
+  return /^[A-ZÄÖÜÉ]/.test(tok)?translit(tok):tok}
+function phrase(s){ // «X Variation / Defense / Attack…» и т.п.
+  if(FULL[s])return FULL[s];
+  const m=s.match(/^(.*?)\s*\b(Variation|Defense|Defence|Attack|Gambit|System|Line|Opening|Game|Countergambit|Structure|Setup|Formation)$/);
+  if(m){const noun=NN[m[2]],pre=m[1].trim();
+    if(!pre)return cap(noun[0]);
+    if(FULL[pre+' '+m[2]])return FULL[pre+' '+m[2]];
+    const toks=pre.split(' ');
+    if(toks.every(t=>AJ[t]))return cap(toks.map(t=>AJ[t][noun[1]]).join(' ')+' '+noun[0]);
+    if(AJ[pre]) return cap(AJ[pre][noun[1]]+' '+noun[0]);
+    // прилагательное(я) + имя
+    const lead=[];let k=0;while(k<toks.length-1&&AJ[toks[k]]&&!NM[toks[k]]){lead.push(AJ[toks[k]][noun[1]]);k++}
+    const rest=toks.slice(k).join(' ');
+    // топоним-прилагательное ("Berlin Defense", "Sicilian Defense")
+    if(!lead.length&&toks.length==1&&AJ[toks[0]])return cap(AJ[toks[0]][noun[1]]+' '+noun[0]);
+    return cap((lead.length?lead.join(' ')+' ':'')+noun[0]+' '+gen(rest.replace(/'s$/,'')))}
+  return null}
+function words(s){return s.split(/\s+/).map(w=>{if(AJ[w])return AJ[w][0];if(WD[w]!=null)return WD[w];const b=w.replace(/[,.;]$/,'');if(WD[b]!=null)return WD[b];if(NM[b])return NM[b].replace(/а$/,'');if(/^[A-ZÄÖÜÉ]/.test(b))return translit(b);return w}).filter(Boolean).join(' ')}
+const lc=t=>t?t.charAt(0).toLowerCase()+t.slice(1):t;
+function seg(s){s=s.trim();if(!s)return s;
+  let g=s.match(/^(.*\bGambit)\s+(Accepted|Declined)$/);if(g&&!FULL[s])return cap(AJ[g[2]][0]+' '+lc(seg(g[1])));
+  g=s.match(/^Anti-(.+)$/);if(g&&!FULL[s])return 'Анти-'+lc(seg(g[1]));
+  let r=phrase(s);if(r)return r;
+  // «Name Variation, Subline»: уже разбито выше; одиночное слово
+  if(AJ[s])return cap(AJ[s][0]);if(NM[s])return cap(NM[s].replace(/(а|я)$/,m=>m));return cap(words(s))}
+const cache=new Map();
+function ruOpn(name){
+  if(!name)return name||'';
+  if(cache.has(name))return cache.get(name);
+  let pre='',n=String(name);const m=n.match(/^([A-E]\d\d)\s*·\s*(.*)$/);if(m){pre=m[1]+' · ';n=m[2]}
+  let out;
+  if(!/[A-Za-z]/.test(n))out=n; // уже по-русски
+  else{
+    let parts=n.split(': ');
+    if(parts.length==1&&!FULL[n]){ // «Sicilian Defense Open Najdorf Variation» (без двоеточия, как в ссылках chess.com): отделяем известное семейство
+      const fam=Object.keys(FULL).filter(k=>n.startsWith(k+' ')&&n.length>k.length+1).sort((a,b)=>b.length-a.length)[0];
+      if(fam&&!/^(Accepted|Declined)$/.test(n.slice(fam.length+1)))parts=[fam,n.slice(fam.length+1)]}
+    out=parts.map((p,i)=>p.split(', ').map(seg).join(', ')).join(': ');
+  }
+  out=pre+out;cache.set(name,out);return out}
+root.ruOpn=ruOpn;
+})(typeof window!=='undefined'?window:globalThis);
+
+/* показ названия дебюта: по-русски; в режиме запоминания во время партии — скрыто (подсмотреть можно кнопкой 👁) */
+window.opnPeek=function(){try{return !!(G&&G.peekUntil&&Date.now()<G.peekUntil)}catch(e){return false}};
+window.opnShow=function(n){if(!n)return '';try{if(PC.hideT&&G&&G.play&&!opnPeek())return ''}catch(e){}return ruOpn(n)};
+</script>
 <script>window.Chess||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"><\/script>')</script>
 <script src="maia.js"></script>
 <style>
@@ -247,6 +397,8 @@ textarea:focus,select:focus,input[type=text]:focus{outline:none;border-color:var
       <div class="seg" id="s-side"><button data-v="w">♔ Белые</button><button data-v="b">♚ Чёрные</button><button data-v="r">🎲 Случайно</button></div></div>
     <div class="card ocfg"><b>Дебюты</b>
       <small>Можно ничего не выбирать: в режиме «Авто» дебют сам подстраивается под ходы соперника из доступных дебютов, фиолетовая стрелка покажет ход. Или выберите свой дебют вручную за каждый цвет.</small>
+      <label class="ck"><input type="checkbox" id="ohida"><span>🧠 Скрывать стрелки дебюта — проверяю, помню ли ход</span></label>
+      <label class="ck"><input type="checkbox" id="ohidt"><span>🙈 Скрывать названия и ходы дебюта текстом</span></label>
       <label class="fl2"><span><i class="sqw"></i>Мой за белых</span><select id="ow"></select></label>
       <label class="fl2"><span><i class="sqb"></i>Мой за чёрных</span><select id="ob"></select></label>
       <div id="opv"></div>
@@ -358,7 +510,7 @@ function renderList(){
     return `<button class="gm${i==SELI?' sel':''}" data-g="${i}"><div class="gm-top"><span class="gm-res r${r||'n'}">${r?RN[r]:esc(g.res)}</span><span class="gm-meta">${[g.tc,g.n?g.n+' ход.':'',g.date].filter(Boolean).join(' · ')}</span></div>
     <div class="gm-pl"><i class="sqw"></i><span class="nm${wm?' me':''}">${esc(g.w)}</span><small>${esc(g.we)}</small></div>
     <div class="gm-pl"><i class="sqb"></i><span class="nm${bm?' me':''}">${esc(g.b)}</span><small>${esc(g.be)}</small></div>
-    ${g.op?`<div class="gm-op">${esc(g.op)}</div>`:''}</button>`}).join(''):'<div class="gm-empty">Нет партий с таким результатом</div>');
+    ${g.op?`<div class="gm-op">${esc(ruOpn(g.op))}</div>`:''}</button>`}).join(''):'<div class="gm-empty">Нет партий с таким результатом</div>');
 }
 $('glist').onclick=e=>{
   const f=e.target.closest('[data-f]');if(f){FLT=f.dataset.f;renderList();return}
@@ -614,7 +766,7 @@ function draw(anim){
     if(!a)c=`<div><div class="ct">${m.san}</div><div class="cs">Анализирую…</div></div>`;
     else{const k=CL[a.c];let s=r?'Оценка: '+fmt(r.sc):'';
       if(!['brilliant','great','best','book'].includes(a.c)&&a.best)s='Лучше было: <b>'+san1(fen[i-1],a.best)+'</b> · '+s;
-      if(G.opn[i-1])s=esc(G.opn[i-1])+(G.bk[i-1]?'':' · ')+(G.bk[i-1]?'':s);
+      if(G.opn[i-1]&&opnShow(G.opn[i-1]))s=esc(opnShow(G.opn[i-1]))+(G.bk[i-1]?'':' · ')+(G.bk[i-1]?'':s);
       c=`<div class="ci" style="background:${k[1]}">${k[0]}</div><div><div class="ct" style="color:${k[1]}">${m.san} — ${k[2]}</div><div class="cs">${s}${i==n&&hd.Result?' · '+esc(hd.Result):''}</div><div class="cs" style="color:#cfcdc8;margin-top:3px">${sf(coach,i-1)}</div></div>`}}
   $('card').innerHTML=c;
   $('lines').innerHTML=r&&r.l.length?r.l.map(x=>`<div><b>${fmt(x.sc)}</b><span>${pvSan(fen[i],x.pv)}</span></div>`).join(''):'<span style="color:var(--m)">Линии движка появятся после анализа позиции</span>';
@@ -691,7 +843,7 @@ function extra(w,b){
 $('sum').onclick=e=>{const s=e.target.closest('[data-i]');if(s){stopPlay();go(+s.dataset.i)}};
 function coach(j){
   const a=G.A[j];if(!a)return '';const {mv,fen,R}=G,m=mv[j],sg=m.color=='w'?1:-1,c=a.c,bst=a.best?san1(fen[j],a.best):null,e0=R[j]?R[j].sc*sg:0,e1=R[j+1]?R[j+1].sc*sg:0;
-  if(c=='book')return G.opn[j]?'Теория: '+esc(G.opn[j])+'.':'Ход по дебютной теории.';
+  if(c=='book')return G.opn[j]&&opnShow(G.opn[j])?'Теория: '+esc(opnShow(G.opn[j]))+'.':'Ход по дебютной теории.';
   if(c=='brilliant')return 'Оправданная жертва: позиция остаётся хорошей, а найти такой ход трудно.';
   if(c=='great')return 'Ключевой ход: альтернативы заметно хуже.';
   if(c=='best')return 'Лучший ход по мнению движка.';
@@ -770,7 +922,7 @@ function renderStat(sel){
   <div class="acc" style="margin-top:8px"><div><b>${gs.length}</b><small>партий · ${cc(1)}/${cc(.5)}/${cc(0)}</small></div><div><b>${f1(av(accs))}</b><small>ср. точность${tr!=null?' ('+(tr>=0?'+':'')+tr.toFixed(1)+' за 10 партий)':''}</small></div></div>`
   +PH.map((n,i)=>`<div class="ph" style="grid-template-columns:1fr 50px"><span>${n}${wk==n?' · слабая фаза':''}</span><span>${f1(phs[i])}</span></div>`).join('')
   +Object.keys(ER).map(k=>`<div class="ph" style="grid-template-columns:1fr 50px"><span>${ER[k]} за партию</span><span>${f1(av(gs.map(x=>x.e[k]||0)))}</span></div>`).join('')
-  +'<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Частые дебюты (партий · точность)</div>'+top.map(([o,a])=>`<div class="ph" style="grid-template-columns:1fr 60px"><span>${esc(o)}</span><span>${a.length} · ${f1(av(a))}</span></div>`).join('')
+  +'<div style="margin:8px 0 2px;color:var(--m);font-size:12px">Частые дебюты (партий · точность)</div>'+top.map(([o,a])=>`<div class="ph" style="grid-template-columns:1fr 60px"><span>${esc(ruOpn(o))}</span><span>${a.length} · ${f1(av(a))}</span></div>`).join('')
   +'<button class="btn" id="hc" style="margin-top:8px;width:100%">Очистить историю</button>';
   $('sp').onchange=e=>renderStat(e.target.value);$('hc').onclick=()=>{if(confirm('Удалить всю историю партий?')){localStorage.removeItem('ca_h');renderStat()}};
 }
@@ -1316,6 +1468,7 @@ $('s-eng').innerHTML=[['sf','Stockfish'],['maia','Maia'],['hyb','Maia + SF']].ma
 $('s-eng').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.eng=b.dataset.v;savePC();renderSetup();if(PC.eng!='sf')maEnsure()}};
 $('s-sty').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.style=b.dataset.v;savePC();renderSetup()}};
 $('lvl').onclick=e=>{if(e.target.dataset.rs){e.preventDefault();PC.rating=null;PC.pb=null;savePC();renderSetup()}};
+$('ohida').onchange=()=>{PC.hideA=$('ohida').checked;savePC();if(G&&G.play)pdraw(false)};$('ohidt').onchange=()=>{PC.hideT=$('ohidt').checked;savePC();if(G&&G.play)pdraw(false)};
 $('s-pre').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const {eng,ml,mt,mh}=PRE[+b.dataset.k];Object.assign(PC,{eng,ml,mt,mh,rating:null,pb:[2000,1500,1775,2000,2200,1800][+b.dataset.k]});savePC();renderSetup();maEnsure()};
 $('mrng').oninput=()=>{PC.rating=null;PC.pb=null;PC.ml=+$('mrng').value;savePC();renderSetup()};$('mrng').onchange=()=>{if(PC.eng!='sf')maEnsure()};
 $('mtmp').oninput=()=>{PC.rating=null;PC.pb=null;PC.mt=+$('mtmp').value;savePC();renderSetup()};
@@ -1387,9 +1540,10 @@ function hintParts(){ // стрелки и список подсказок: те
   const {i,fen}=G,ch=new Chess(fen[i]),over=ch.game_over()||!!G.resign,r=hint?G.R[i]:null,ok=hint&&sideOk()&&!over;
   let ar='',L='';
   const om=!over&&sideOk()?bookMove(ch.turn(),i):null,bk=ok?bookRows(i):[];
+  const inTh=!!(om||bk.length),pk=opnPeek(),hA=!!PC.hideA&&inTh&&!pk,hT=!!PC.hideT&&inTh&&!pk; // режим запоминания: пока позиция в теории
   const omU=om?om.from+om.to+(om.promotion||''):null,rl=r&&r.l?(omU?r.l.filter(x=>x.pv[0]===omU):r.l):[]; // пока идёт выбранный дебют — показываем только его ход, а не e4 от движка
-  if(ok&&rl.length)[2,1,0].forEach(k=>{if(rl[k]&&lnVis(rl[k]))ar+=arrow(rl[k].pv[0],(rl[k].mp!=null?['#ff9f2e','#ffc078','#c96f12']:['#81b64c','#5c8bb0','#c9a24b'])[k])});
-  if(om)ar+=arrow(om.from+om.to,'#b36ae2');else if(bk[0])ar+=arrow(bk[0].u,'#b36ae2');
+  if(ok&&rl.length&&!hA)[2,1,0].forEach(k=>{if(rl[k]&&lnVis(rl[k]))ar+=arrow(rl[k].pv[0],(rl[k].mp!=null?['#ff9f2e','#ffc078','#c96f12']:['#81b64c','#5c8bb0','#c9a24b'])[k])});
+  if(!hA){if(om)ar+=arrow(om.from+om.to,'#b36ae2');else if(bk[0])ar+=arrow(bk[0].u,'#b36ae2')}
   if(!hint)L='<span style="color:var(--m)">Нажми «Подсказки», чтобы видеть ходы за ваш цвет</span>';
   else if(over)L='';
   else if(!sideOk()){
@@ -1398,9 +1552,11 @@ function hintParts(){ // стрелки и список подсказок: те
       ar+=arrow(pm.u,col);
       L='<div><b style="background:'+col+';color:#000">Премув</b><span>'+esc(pm.san)+' · '+tx+' <small>(проверено ответов: '+pm.n+')</small></span></div>'}
     else L='<span style="color:var(--m)">Ход соперника — безопасного премува нет</span>'}
+  else if(hT){
+    L='<div><span style="color:var(--m)">🙈 Дебют скрыт — вспоминайте ход сами</span><button data-peek="1" style="margin-left:auto;flex:none;background:#3d3a37;color:#fff;border:0;border-radius:6px;padding:2px 9px;font-size:12px">👁 Показать на 4 с</button></div>'}
   else{
     if(om)L+='<div><b style="color:#b36ae2">Дебют</b><span>'+om.san+'</span></div>';
-    (om?[]:bk).forEach(b=>{L+='<div><b style="background:#a88865;color:#fff">Т</b><span>'+esc(b.san)+(b.nm?' · '+esc(b.nm):'')+'</span></div>'});
+    (om?[]:bk).forEach(b=>{L+='<div><b style="background:#a88865;color:#fff">Т</b><span>'+esc(b.san)+(b.nm?' · '+esc(ruOpn(b.nm)):'')+'</span></div>'});
     if(rl.length){
       const vis=rl.filter(lnVis),hid=rl.filter(x=>!lnVis(x));
       vis.forEach(x=>{L+=`<div><b>${fmt(x.sc)}</b><span><small>≈${Math.max(1,Math.round((x.dl||0)/1000))} с</small> ${pvSan(G.fen[i],x.pv)}${x.mp!=null?' <small>· '+Math.round(x.mp*100)+'%</small>':''}${x.best?' <small>· лучший SF</small>':''}</span></div>`});
@@ -1416,7 +1572,8 @@ function hintTick(){ // раз в полсекунды открываем ход
   const n=r.l.filter(lnVis).length;if(n===r.l.length&&G.hn===n)return;G.hn=n;
   const p=hintParts();$('arr').innerHTML=p.ar;$('lines').innerHTML=p.L}
 setInterval(hintTick,500);
-$('lines').onclick=e=>{if(e.target.closest('[data-skip]')&&G&&G.play){G.hT0=0;G.hn=-1;hintTick()}};
+$('lines').onclick=e=>{if(e.target.closest('[data-peek]')&&G&&G.play){G.peekUntil=Date.now()+4000;pdraw(false);if(typeof opCard=='function')opCard();setTimeout(()=>{if(G){pdraw(false);if(typeof opCard=='function')opCard()}},4100);return}
+  if(e.target.closest('[data-skip]')&&G&&G.play){G.hT0=0;G.hn=-1;hintTick()}};
 function isBookMv(j){return bookHas(j,G.mv[j].san)||(BK.ok&&bookAt(j)!==null)}
 function liveBadge(){
   const j=G.i-1,a=j>=0&&PC.live!==false?G.A[j]:null;if(!a)return '';
@@ -1511,12 +1668,12 @@ function bookMove(s,i){ // следующий ход линии для стор�
 function opCard(){
   const h=G.mv.slice(0,G.i).map(m=>m.san.replace(/[+#]/g,'')),rows=[];
   for(const s of ['w','b']){const o=lineFor(s);if(!o)continue;
-    const eng=G.mode=='eng',mine=s==G.me,who=mine?(PC[s=='w'?'ow':'ob']==='auto'?'Ваш дебют (авто)':'Ваш дебют'):'Дебют движка',sub=mine?'':' (по линии вашего дебюта)',
+    const hid=!!PC.hideT&&G.play&&!opnPeek(),eng=G.mode=='eng',mine=s==G.me,who=mine?(PC[s=='w'?'ow':'ob']==='auto'?'Ваш дебют (авто)':'Ваш дебют'):'Дебют движка',sub=mine?'':' (по линии вашего дебюта)',
       t=opTrack(o,h),onMain=h.every((x,j)=>j>=o.l.length||x==o.l[j]);let col,txt; // opTrack учитывает все ветки OPX, как и bookMove
     if(t.dev>=0){col='#f7c631';txt='вне линии: на ходу '+ply(t.dev)+' сыграно '+h[t.dev]+(t.exp?' вместо '+t.exp:'')}
     else if(t.done){col='#81b64c';txt='линия пройдена полностью ✓'}
-    else{col='#b36ae2';txt='ход '+h.length+(onMain?' из '+o.l.length:' · ветка')+(mine&&new Chess(G.fen[G.i]).turn()==s?' · дальше: <b>'+t.next+'</b>':'')}
-    rows.push(`<div class="opr"><i style="background:${col}"></i><span><b>${who}</b>${sub}: ${esc(o.n)}<br><small>${txt}</small></span></div>`)}
+    else{col='#b36ae2';txt='ход '+h.length+(onMain?' из '+o.l.length:' · ветка')+(mine&&!hid&&new Chess(G.fen[G.i]).turn()==s?' · дальше: <b>'+t.next+'</b>':'')}
+    rows.push(`<div class="opr"><i style="background:${col}"></i><span><b>${who}</b>${sub}: ${hid?'🙈 скрыт':esc(o.n)}<br><small>${txt}</small></span></div>`)}
   $('ocard').hidden=!rows.length;$('ocard').innerHTML=rows.join('');
 }
 function pdraw(anim){
@@ -1690,7 +1847,7 @@ function opPreview(){
 function fillOps(){const f=s=>'<option value="auto">Авто — подстраивается под ходы соперника</option><option value="">Свободно (без дебюта)</option>'+OPN.map((o,i)=>o.s==s?'<option value="'+i+'">'+esc(o.n)+'</option>':'').join('');$('ow').innerHTML=f('w');$('ob').innerHTML=f('b')}
 function renderSetup(){
   const eng=PC.mode=='eng',unl=PC.elo>=3190;
-  segOn('s-mode',PC.mode);segOn('s-side',PC.side);$('ow').value=PC.ow;$('ob').value=PC.ob;$('oas').checked=!!PC.assist;$('olv').checked=PC.live!==false;
+  segOn('s-mode',PC.mode);segOn('s-side',PC.side);$('ow').value=PC.ow;$('ob').value=PC.ob;$('oas').checked=!!PC.assist;$('ohida').checked=!!PC.hideA;$('ohidt').checked=!!PC.hideT;$('olv').checked=PC.live!==false;
   $('s-sidebox').hidden=false;$('s-strbox').hidden=false;$('oas-w').hidden=!eng;
   $('s-mode-h').textContent=eng?'Вы играете одну сторону, движок — другую.':'Вы двигаете фигуры за обе стороны, движок подсказывает только за ваш цвет.';
   $('elo').value=PC.elo;$('elov').textContent=unl?'максимум, без ограничения':'Elo '+PC.elo;
