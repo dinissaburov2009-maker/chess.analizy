@@ -645,9 +645,10 @@ function opTrack(o,h){ // h — сыгранные ходы (SAN без +/#). de
 const bookMain=bookMove;
 bookMove=function(s,i){
   const a=bookMain(s,i);if(a)return a;
-  const o=lineFor(s);if(!o)return null;
-  const ch=new Chess(G.fen[i]);if(ch.turn()!=s)return null;
-  const san=opMap(o).get(opPosKey(G.fen[i]));return san?ch.move(san,{sloppy:true}):null;
+  const o=lineFor(s),ch=new Chess(G.fen[i]);if(ch.turn()!=s)return null;
+  if(o){const san=opMap(o).get(opPosKey(G.fen[i]));if(san){const m=ch.move(san,{sloppy:true});if(m)return m}}
+  // линия выбранного дебюта кончилась или соперник свернул: бот-соперник продолжает по общей теории (база Lichess + все дебюты списка)
+  return window.THEORY?THEORY.pick(s,i):null;
 };
 /* ---- названный ход горит голубым ---- */
 let _gf='',_go=false;
@@ -764,13 +765,14 @@ let litKey='';
   document.head.append(st);
   const t=document.createElement('div');t.id='tmr';t.hidden=true;$('board').append(t);
   const card=document.createElement('div');card.className='card';
-  card.innerHTML='<div class="gl-h" style="margin:0"><b>Часы и таймер</b></div><div class="chips" id="s-tc"></div><label class="ck"><input type="checkbox" id="owait"><span>Бот ждёт «человеческое» время перед ходом</span></label><label class="ck"><input type="checkbox" id="ohide"><span>Показывать подсказку только после таймера</span></label><label class="ck"><input type="checkbox" id="opond"><span>Заранее считать ответы на вероятные ходы соперника</span></label>';
+  card.innerHTML='<div class="gl-h" style="margin:0"><b>Часы и таймер</b></div><div class="chips" id="s-tc"></div><label class="ck"><input type="checkbox" id="owait"><span>Бот ждёт «человеческое» время перед ходом</span></label><label class="ck"><input type="checkbox" id="ohide"><span>Показывать подсказку только после таймера</span></label><label class="ck"><input type="checkbox" id="opond"><span>Заранее считать ответы на вероятные ходы соперника</span></label><label class="ck"><input type="checkbox" id="oth"><span>Соперник играет по теории дебютов (база Lichess), пока она есть</span></label>';
   $('pgo').parentNode.before(card);
-  const paint=()=>{$('s-tc').innerHTML=Object.entries(TCS).map(([k,v])=>`<button class="chip${(PC.tc||'0')==k?' on':''}" data-v="${k}">${v[0]}</button>`).join('');$('owait').checked=PC.wait!==false;$('ohide').checked=!!PC.hide;$('opond').checked=PC.ponder!==false};
+  const paint=()=>{$('s-tc').innerHTML=Object.entries(TCS).map(([k,v])=>`<button class="chip${(PC.tc||'0')==k?' on':''}" data-v="${k}">${v[0]}</button>`).join('');$('owait').checked=PC.wait!==false;$('ohide').checked=!!PC.hide;$('opond').checked=PC.ponder!==false;$('oth').checked=PC.theory!==false};
   $('s-tc').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.tc=b.dataset.v;savePC();paint()}};
   $('owait').onchange=()=>{PC.wait=$('owait').checked;savePC()};
   $('ohide').onchange=()=>{PC.hide=$('ohide').checked;savePC()};
   $('opond').onchange=()=>{PC.ponder=$('opond').checked;savePC();if(!PC.ponder&&G&&G.play)lvSync()};
+  $('oth').onchange=()=>{PC.theory=$('oth').checked;savePC()};
   paint();
 })();
 
@@ -796,3 +798,76 @@ lvShow=function(id,fen,lines,elo,tsc){
   }catch(e){}
   return lvShowPlain(id,fen,lines,elo,tsc);
 };
+
+/* ---- теория дебютов: бот играет по базе, стрелки разных цветов показывают РАЗНЫЕ дебюты ---- */
+(function(){
+  const COL=['#ff9f2e','#2ec4b6','#ff6b9d','#c77dff'],MAINC='#b36ae2',cache=new Map();
+  const histOf=i=>G.mv.slice(0,i).map(m=>sn(m.san)),uOf=m=>m.from+m.to+(m.promotion||'');
+  let bkn=null,bknSize=-1;
+  function bkName(line){ // ближайшее название дебюта, в который ведёт эта линия (база Lichess → по-русски)
+    if(BK.nm.size!==bknSize){bknSize=BK.nm.size;bkn=new Map();
+      const arr=[...BK.nm.entries()].sort((a,b)=>a[0].split(' ').length-b[0].split(' ').length);
+      for(const [ln,nm] of arr){const mv=ln.split(' ');for(let k=1;k<=mv.length;k++){const p=mv.slice(0,k).join(' ');if(!bkn.has(p))bkn.set(p,nm)}}}
+    const n=bkn.get(line);return n?(typeof ruOpn=='function'?ruOpn(n):n):'';
+  }
+  function items(i,side){ // все ходы теории стороны side в позиции i: [{san,u,w,names,col}] по убыванию «популярности»
+    const fen=G.fen[i];if(fen.split(' ')[1]!==side)return [];
+    const h=histOf(i),hk=h.join(' '),key=side+'|'+hk+'|'+BK.nm.size;
+    let r=cache.get(key);if(r)return r;
+    const map=new Map(),add=(san,w,nm)=>{const e=map.get(san)||{san,w:0,names:[]};e.w+=w;if(nm&&!e.names.includes(nm))e.names.push(nm);map.set(san,e)};
+    const pk=opPosKey(fen);
+    for(const o of OPN){if(o.s!==side)continue;const t=opTrack(o,h);if(t.dev>=0||t.done)continue; // свои дебюты: все ветки и перестановки ходов
+      const all=opMap(o).all.get(pk);if(all)for(const s of all)add(s,3,o.n)}
+    const nx=BK.nx.get(hk);
+    if(nx)for(const [s,c] of nx)add(s,c,bkName(hk?hk+' '+s:s));
+    const ch=new Chess(fen);r=[];
+    for(const e of map.values()){const m=ch.move(e.san,{sloppy:true});if(!m)continue;ch.undo();e.san=m.san;e.u=uOf(m);r.push(e)}
+    r.sort((a,b)=>b.w-a.w);
+    const top=r.length?r[0].w:0;r=r.filter(x=>x.w>=top*.1).slice(0,6);
+    r.forEach((x,k)=>x.col=COL[k%COL.length]);
+    if(cache.size>300)cache.clear();cache.set(key,r);return r;
+  }
+  function pick(s,i){ // ход бота по теории; null — теория кончилась (дальше думает Maia)
+    if(!G||G.mode!=='eng'||s===G.me||PC.theory===false)return null;
+    const fen=G.fen[i],sd=G.seed||'';
+    if(i>=10&&jit(fen+sd+'thx')<Math.min(.6,(i-8)*.07))return null; // живой игрок иногда сам уходит из теории
+    const l=items(i,s);if(!l.length)return null;
+    const T=Math.max(.35,(PC.mt||100)/100),w=l.map(x=>Math.pow(x.w,1/T)),sum=w.reduce((a,b)=>a+b,0);
+    let k=jit(fen+sd+'thp')*sum,x=l[l.length-1];
+    for(let j=0;j<l.length;j++){k-=w[j];if(k<=0){x=l[j];break}}
+    return new Chess(fen).move(x.san,{sloppy:true});
+  }
+  function view(i){
+    const list=items(i,G.me),om=bookMove(G.me,i);
+    return{list,om,mainU:om?uOf(om):null};
+  }
+  const live=()=>G&&G.play&&!G.resign&&sideOk()&&!gameOver(G.fen[G.i]);
+  window.THEORY={items,pick,view};
+
+  const core=hintParts;
+  hintParts=function(){
+    const r=core();
+    try{
+      if(!live())return r;
+      const i=G.i,v=view(i);if(!v.list.length&&!v.om)return r;
+      const pk=opnPeek();let ar=r.ar,L=r.L;
+      if(PC.hideA&&!pk)ar=''; // режим запоминания: пока позиция в теории, стрелок нет
+      else{let alt='';for(const x of v.list.slice(0,4))if(x.u!==v.mainU)alt+=arrow(x.u,x.col);ar=alt+ar} // запасные ходы теории под главной стрелкой
+      if(hint&&PC.hideT&&!pk)L='<div><span style="color:var(--m)">🙈 Дебют скрыт — вспоминайте ход сами</span><button data-peek="1" style="margin-left:auto;flex:none;background:#3d3a37;color:#fff;border:0;border-radius:6px;padding:2px 9px;font-size:12px">👁 Показать на 4 с</button></div>';
+      return{ar,L};
+    }catch(e){window.__dbg&&__dbg('theory arrows: '+(e&&e.message));return r}
+  };
+
+  const cardBase=opCard;
+  opCard=function(){
+    cardBase();
+    try{
+      if(!live()||(PC.hideT&&!opnPeek()))return;
+      const v=view(G.i);if(!v.list.length||(v.list.length==1&&v.mainU===v.list[0].u))return;
+      const mc=hint?BLUE:MAINC,c=$('ocard');
+      c.hidden=false;
+      c.insertAdjacentHTML('beforeend','<div style="font-size:12px;color:var(--m)">📖 Теория здесь — разные ходы, разные дебюты (цвет = стрелка на доске):</div>'
+        +v.list.slice(0,4).map(x=>`<div class="opr"><i style="background:${x.u===v.mainU?mc:x.col}"></i><span><b>${esc(x.san)}</b> — ${x.names.length?esc(x.names.slice(0,2).join(', ')):'теория'}${x.u===v.mainU?' <small>· ваш дебют</small>':''}</span></div>`).join(''));
+    }catch(e){window.__dbg&&__dbg('theory card: '+(e&&e.message))}
+  };
+})();
