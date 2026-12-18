@@ -4,6 +4,15 @@ const TCS={'0':['Без часов',0,0,'rapid'],'1+0':['Пуля 1+0',60,0,'bul
 let TIMES=null;fetch('times.json').then(r=>r.ok?r.json():null).then(j=>{TIMES=j}).catch(()=>{});
 const tcNow=()=>TCS[PC.tc]||TCS['0'];
 
+/* Распределение времени хода: v — 3 значения (старый формат: низ, середина, верх) или 9 перцентилей QP (новый, с «хвостом» долгих раздумий) */
+const QP=[.02,.1,.25,.4,.5,.6,.75,.9,.98];
+function tq(v,u){
+  if(v.length<9)return u<.5?v[0]+(v[1]-v[0])*u*2:v[1]+(v[2]-v[1])*(u-.5)*2;
+  if(u<=QP[0])return v[0];
+  if(u>=QP[8])return v[8]+(v[8]-v[7])*1.5*(u-QP[8])/(1-QP[8]); // редкий хвост: чуть дольше 98-го перцентиля
+  let k=1;while(k<8&&u>QP[k])k++;
+  return v[k-1]+(v[k]-v[k-1])*(u-QP[k-1])/(QP[k]-QP[k-1]);
+}
 const planned=(i,u,ln)=>!!(ln.fromPlan||(G.plan&&G.plan.at===i&&G.plan.u&&G.plan.u[0]===u)); // ход продолжает задуманный план (G.plan={at:индекс позиции,u:[uci,…]})
 const cpc=v=>Math.max(-1000,Math.min(1000,v||0));
 /* Манера игры по уровню: любитель нервный и неровный, часто тратит время зря и паникует в конце;
@@ -17,13 +26,23 @@ const PROF_A=[1000,1400,1800,2200,2800],PROF={
   pan:[1.3,1.15,1,.9,.8],    // резкость ускорения в последней минуте (больше — ходит быстрее и хаотичнее)
   obv:[1.25,1.1,1,.85,.7],   // очевидные ходы: взятие в ответ, шах, единственный ход
   bk:[1.8,1.4,1,.8,.6]};     // теория: ход «из головы»
+/* Реальная сила игрока для темпа. Для Maia+Stockfish её задаёт порог ошибки (RTAB в index.html), а не номер сети Maia: Maia 1900 с порогом 72 играет на ≈2000 Chess.com.
+   Статистика times.json — с Lichess, где рейтинги выше: LICH — поправка Chess.com → Lichess. */
+const RT=[[1000,260],[1200,200],[1500,140],[1800,95],[2000,75],[2200,35]],LICH=200;
+function tmElo(elo){
+  if(elo===0)return 2800;
+  if(PC.rating==null&&PC.eng=='hyb'&&PC.mh>0){const h=PC.mh;
+    if(h>=RT[0][1])return RT[0][0];
+    if(h<=RT[5][1])return Math.min(2600,2200+(RT[5][1]-h)*8);
+    for(let k=0;k<5;k++)if(h<=RT[k][1]&&h>=RT[k+1][1]){const f=(RT[k][1]-h)/(RT[k][1]-RT[k+1][1]);return RT[k][0]+f*(RT[k+1][0]-RT[k][0])}}
+  return elo||1600}
 function prof(lv){const a=PROF_A;let k=1;while(k<a.length-1&&lv>a[k])k++;const f=Math.max(0,Math.min(1,(lv-a[k-1])/(a[k]-a[k-1]))),o={};
   for(const key in PROF)o[key]=PROF[key][k-1]+(PROF[key][k]-PROF[key][k-1])*f;return o}
 function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» над ходом
   const [,base,inc,ctl]=tcNow(),u=ln.pv[0],ch=new Chess(fen),ch0=new Chess(fen),n=ch.moves().length,
     m=ch.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});
   if(!m)return 3;
-  const P=prof(elo===0?2800:(elo||1600));
+  const E=tmElo(elo),P=prof(E);
   if(bookHas(i,m.san))return Math.max(.12,.3*P.bk*(.7+.6*jit(fen+u+'bk'+(G.seed||'')+i))); // теория: ход «из головы», без статистики
   const left=base&&G.ck?G.ck[m.color]/1000:0,thr=Math.max(25,base*.2),low=base&&left<Math.max(15,base*.15),
     rush=base&&G.ck?Math.max(0,Math.min(1,left/thr)):1, // 1 — времени вдоволь, к 0 — цейтнот
@@ -32,9 +51,12 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
   let t=null,fromStat=false;
   if(TIMES){
     const kind=n==1?'o':recap?'r':m.captured?'c':/[+#]/.test(m.san)?'h':'q',
-      num=+fen.split(' ')[5],ph=num<=8?'a':num<=30?'b':'c',lv=Math.max(1100,Math.min(1900,Math.round((elo||1900)/100)*100)),p=ctl+'|'+lv,
+      num=+fen.split(' ')[5],ph=num<=8?'a':num<=30?'b':'c',LR=TIMES._lv||[1100,1900],lv=Math.max(LR[0],Math.min(LR[1],Math.round((elo===0?LR[1]:E+LICH)/100)*100)),p=ctl+'|'+lv,
       v=TIMES[[p,kind,ph,n<=25?0:1,low?1:0].join('|')]||TIMES[[p,kind,ph].join('|')]||TIMES[p];
-    if(v){t=jt<.5?v[0]+(v[1]-v[0])*jt*2:v[1]+(v[2]-v[1])*(jt-.5)*2;fromStat=true}
+    if(v){t=tq(v,jt);fromStat=true;
+      const res=TIMES._res!=null?TIMES._res:1; // шаг данных: 1 — целые секунды (старый файл, выгрузка Lichess), 0.01 — сотые доли
+      if(res>=1){const dq=jit(fen+u+'dq'+(G.seed||'')+i);t=t<.5?.15+.65*dq:Math.max(.2,t+(dq-.5)*res)} // целая секунда на деле от 0,5 до 1,5: размазываем внутри
+    }
   }
   if(t===null)t=hardSec(i,fen,ln,k,lines,elo)*(ctl=='bullet'?.15:ctl=='blitz'?.45:1);
   if(pl){t*=.4;t=Math.min(t,ctl=='bullet'?1:ctl=='blitz'?2.2:4)} // продолжение плана: думать почти не нужно
@@ -50,7 +72,7 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
   }
   { // «живой» слой: нормальный шум, память партии, сюрпризы, шахи, редкие провалы внимания (всё стабильно для позиции)
     const sd=G.seed||'',a=Math.max(.001,jit(fen+u+'z1'+sd+i)),z=Math.sqrt(-2*Math.log(a))*Math.cos(6.2832*jit(fen+u+'z2'+sd+i)),
-      lv=elo||1600,sig=P.sig*(fromStat?.6:1),pt=G.tt&&G.tt[i-2],
+      lv=E,sig=P.sig*(fromStat?.6:1),pt=G.tt&&G.tt[i-2],
       lu=last?last.from+last.to+(last.promotion||''):'',pr=G.R[i-1],
       surprise=!!(lu&&pr&&pr.l&&pr.l.length>=2&&!pr.l.some(x=>x.pv&&x.pv[0]===lu)); // соперник сыграл не то, что ждали
     if(!pl&&!recap)t*=Math.exp(sig*Math.max(-1.6,Math.min(1.6,z)));
@@ -70,6 +92,24 @@ function thinkSec(i,fen,ln,k,lines,elo){ // сколько «думать» на
       if(r>.2){ // в 20% случаев ход «виден сразу»
         const think=((sac?4:3)+(sac?5:4)*jit(fen+u+'hard2'+(G.seed||'')))*q*(ln.mp>=.6?.5:1);
         hardT=think}}
+  }
+  { // факторы позиции и партии (после «живого слоя»; не трогают план, размен и единственный ход)
+    if(!pl&&!recap&&n>1){
+      // 1. оценка: при явном перевесе человек доигрывает быстрее, в тяжёлой позиции ищет защиту
+      const evR=lines&&lines[0]&&lines[0].sc!=null?lines[0].sc:(G.R[i-1]&&G.R[i-1].l&&G.R[i-1].l.length?G.R[i-1].sc:null);
+      if(evR!=null&&!low){const ev=(m.color=='w'?1:-1)*cpc(evR);
+        if(ev>=500)t*=.8;else if(ev>=250)t*=.92;else if(ev<=-400)t*=1.12;else if(ev<=-150)t*=1.05}
+      // 2. выход из теории: первый ход «своей головой» после книги требует паузы
+      if(i>=2&&G.mv[i-2]&&bookHas(i-2,G.mv[i-2].san))t*=ctl=='rapid'?1.5:ctl=='blitz'?1.3:1.12;
+      // 3. рокировка — почти автоматический ход
+      if(/[kq]/.test(m.flags||''))t*=.7;
+      // 4. много легальных ходов — чуть дольше выбирать, мало — быстрее
+      t*=.92+.16*Math.min(1,n/45);
+      // 5. темп соперника: человек невольно подстраивается под скорость партнёра
+      const mt=G.mtm;
+      if(mt){let os=0,oc=0;for(let j=i-1;j>=0&&oc<4;j-=2)if(mt[j]!=null){os+=mt[j];oc++}
+        if(oc>=2){const f=Math.max(.88,Math.min(1.12,.92+.08*Math.min(3,(os/oc)/Math.max(.4,t))));t*=1+(f-1)*(ctl=='rapid'?.5:1)}}
+    }
   }
   t*=G.moodSpd||1;
   if(base&&G.ck){ // часы: честная доля времени на ход, сравнение с часами соперника, последняя минута
@@ -93,15 +133,16 @@ function botMs(i,fen,u,t0){ // пауза бота перед ходом
 /* ---- часы ---- */
 function ckSync(){
   const [,base,inc]=tcNow();
-  if(G.ck===undefined){G.ck=base?{w:base*1000,b:base*1000,at:Date.now(),inc:inc*1000,hist:[],top:G.fen[0]}:null;if(G.ck)G.ck.hist[0]={fen:G.fen[0],w:base*1000,b:base*1000}}
+  if(G.ck===undefined){G.ck=base?{w:base*1000,b:base*1000,at:Date.now(),mark:Date.now(),inc:inc*1000,hist:[],top:G.fen[0]}:null;if(G.ck)G.ck.hist[0]={fen:G.fen[0],w:base*1000,b:base*1000}}
   const c=G.ck;if(!c)return;
   const now=Date.now(),n=G.mv.length,top=G.fen[n],spent=now-c.at;c.at=now;
   const prev=c.top.split(' ')[1];
   if(!G.resign&&n>0&&!new Chess(c.top).game_over())c[prev]=Math.max(0,c[prev]-spent);
   if(top!==c.top){
     const h=c.hist[n];
-    if(h&&h.fen===top){c.w=h.w;c.b=h.b} // отмена хода
-    else{const mover=top.split(' ')[1]=='w'?'b':'w';c[mover]+=c.inc;c.hist[n]={fen:top,w:c.w,b:c.b}}
+    if(h&&h.fen===top){c.w=h.w;c.b=h.b;c.mark=now} // отмена хода
+    else{if(!G.mtm)G.mtm=[];G.mtm[n-1]=(now-(c.mark||now))/1000;c.mark=now; // сколько думал сделавший ход
+      const mover=top.split(' ')[1]=='w'?'b':'w';c[mover]+=c.inc;c.hist[n]={fen:top,w:c.w,b:c.b}}
     c.top=top;
   }
   const side=top.split(' ')[1];
