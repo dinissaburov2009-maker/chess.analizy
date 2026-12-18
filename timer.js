@@ -204,7 +204,8 @@ async function maiaOnly(){ // Stockfish не отвечает: ход подск
   const g=G,i=g.i,fen=g.fen[i],net=await maEnsure();if(!net||G!==g||g.i!==i||g.R[i])return;
   const l=Maia.predict(net,g.fen.slice(0,i+1),maLegal(fen)).moves.slice(0,3).map(m=>({pv:[m.uci],sc:0,mp:m.p,d:0,dl:0}));
   if(!l.length)return;const doubt=l[0].mp<.35||(!!l[1]&&l[0].mp-l[1].mp<.1);l.forEach(x=>x.doubt=doubt);
-  l[0].dl=thinkSec(i,fen,l[0],0,l,g.elo)*1000;g.R[i]={sc:0,l};pdraw(false);
+  try{l[0].dl=thinkSec(i,fen,l[0],0,l,g.elo)*1000}catch(e){l[0].dl=3000;window.__dbg&&__dbg('thinkSec: '+(e&&e.message))}
+  g.R[i]={sc:0,l};pdraw(false);
 }
 setInterval(()=>{
   if(!G||!G.play){const e=$('tmr');if(e)e.hidden=true;flagPaint();return}

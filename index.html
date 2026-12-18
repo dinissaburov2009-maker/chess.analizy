@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#262421">
 <title>Chess Analyzer — разбор партий</title>
+<script>/* отладка: показывает ошибки красной панелью внизу (нажмите на неё, чтобы закрыть) */
+(function(){var box;function show(m){try{if(!document.body)return;if(!box){box=document.createElement('div');box.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:12px/1.35 monospace;padding:6px 8px;max-height:35vh;overflow:auto;white-space:pre-wrap';box.onclick=function(){box.remove();box=null};document.body.appendChild(box)}box.textContent+=m+'\n'}catch(e){}}
+window.__dbg=show;
+window.addEventListener('error',function(e){show('ERR: '+e.message+' @'+String(e.filename||'').split('/').pop()+':'+e.lineno)});
+window.addEventListener('unhandledrejection',function(e){show('PROMISE: '+(e.reason&&e.reason.message||e.reason))})})();</script>
 <script src="coi-serviceworker.js"></script>
 <script src="chess.min.js"></script>
 <script>window.Chess||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"><\/script>')</script>
@@ -1084,7 +1089,7 @@ function weakPick(l,tw,elo){
 function lvShow(id,fen,lines,elo,tsc){
   if(id!==LV.seq||!G||!G.play||G.fen[G.i]!==fen)return;
   const l=lines.filter(Boolean);if(!l.length)return;
-  l.forEach((x,k)=>{try{x.dl=Math.round(thinkSec(G.i,fen,x,k,l,G.elo)*1000)}catch(e){x.dl=3000}});
+  l.forEach((x,k)=>{try{x.dl=Math.round(thinkSec(G.i,fen,x,k,l,G.elo)*1000)}catch(e){x.dl=3000;window.__dbg&&__dbg('thinkSec: '+(e&&e.message))}});
   G.R[G.i]={sc:tsc!=null?tsc:l[0].sc,l};G.hn=-1;G.phase='';$('st').textContent='Подсказки: '+(LV.sp?LV.sp.name:'Stockfish')+' · '+(PC.eng!='sf'&&elo?(PC.eng=='hyb'?'Maia+SF ':'Maia ')+elo:(elo?'уровень ≈'+elo:'полная сила'))+' · глубина '+l[0].d;pdraw(false);
 }
 async function engTurn(){ // ход соперника: сначала линия дебюта, потом движок с ограничением силы
@@ -1094,8 +1099,8 @@ async function engTurn(){ // ход соперника: сначала лини�
   if(bm){lvEnsure();await delay(450+Math.random()*350);if(!ok())return;u=bm.from+bm.to+(bm.promotion||'')}
   else{
     const t00=Date.now();let mu=null;
-    if(PC.eng!='sf'){$('st').textContent='Maia '+PC.ml+' думает…';try{mu=await maiaMove(fen,g,i,ok)}catch(e){console.error(e);mu=null} if(!ok())return}
-    if(mu){u=mu;let nd=0;try{nd=botMs(i,fen,u,t00)}catch(e){}await delay(Math.max(0,nd-(Date.now()-t00)));if(!ok())return}
+    if(PC.eng!='sf'){$('st').textContent='Maia '+PC.ml+' думает…';try{mu=await maiaMove(fen,g,i,ok)}catch(e){console.error(e);window.__dbg&&__dbg('maiaMove: '+(e&&e.message));mu=null} if(!ok())return}
+    if(mu){u=mu;let nd=0;try{nd=botMs(i,fen,u,t00)}catch(e){window.__dbg&&__dbg('botMs: '+(e&&e.message))}await delay(Math.max(0,nd-(Date.now()-t00)));if(!ok())return}
     else{
     if(!await lvEnsure()){if(ok()){g.think=null;g.eerr=1;pdraw(false)}return}
     if(!ok())return;await lvIdle();if(!ok())return;await lvOpts(1,g.elo);if(!ok())return;
@@ -1103,7 +1108,7 @@ async function engTurn(){ // ход соперника: сначала лини�
     $('st').textContent=engLabel();
     const t0=Date.now(),r=await lvSearch(fen,'go movetime '+ms);clearTimeout(to);if(!ok())return;
     u=normU(r,fen);if(!u||u.length<4){g.think=null;g.eerr=1;pdraw(false);return}
-    let need=0;try{need=botMs(i,fen,u,t0)}catch(e){}
+    let need=0;try{need=botMs(i,fen,u,t0)}catch(e){window.__dbg&&__dbg('botMs: '+(e&&e.message))}
     await delay(Math.max(0,need-(Date.now()-t0)));if(!ok())return}}
   g.think=null;if(g.resign)return;if(!doMove(u.slice(0,2),u.slice(2,4),u[4])){g.eerr=1;pdraw(false)}
 }
@@ -1311,7 +1316,7 @@ $('s-eng').innerHTML=[['sf','Stockfish'],['maia','Maia'],['hyb','Maia + SF']].ma
 $('s-eng').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.eng=b.dataset.v;savePC();renderSetup();if(PC.eng!='sf')maEnsure()}};
 $('s-sty').onclick=e=>{const b=e.target.closest('[data-v]');if(b){PC.style=b.dataset.v;savePC();renderSetup()}};
 $('lvl').onclick=e=>{if(e.target.dataset.rs){e.preventDefault();PC.rating=null;PC.pb=null;savePC();renderSetup()}};
-$('s-pre').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const {eng,ml,mt,mh}=PRE[+b.dataset.k];Object.assign(PC,{eng,ml,mt,mh,rating:null,pb:[1500,1775,2000,2200,1800][+b.dataset.k]});savePC();renderSetup();maEnsure()};
+$('s-pre').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const {eng,ml,mt,mh}=PRE[+b.dataset.k];Object.assign(PC,{eng,ml,mt,mh,rating:null,pb:[2000,1500,1775,2000,2200,1800][+b.dataset.k]});savePC();renderSetup();maEnsure()};
 $('mrng').oninput=()=>{PC.rating=null;PC.pb=null;PC.ml=+$('mrng').value;savePC();renderSetup()};$('mrng').onchange=()=>{if(PC.eng!='sf')maEnsure()};
 $('mtmp').oninput=()=>{PC.rating=null;PC.pb=null;PC.mt=+$('mtmp').value;savePC();renderSetup()};
 $('mthr').oninput=()=>{PC.rating=null;PC.pb=null;PC.mh=+$('mthr').value;savePC();renderSetup()};
